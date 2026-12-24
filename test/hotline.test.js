@@ -561,6 +561,20 @@ test('a request goes on the board only after it is read back and the caller says
   assert.ok(Array.isArray(saved.at));
   assert.ok(!JSON.stringify(requests.list()).includes('+1876'));
   assert.ok(alternates(c.history));
+  // The model must not see our words as its own, or it takes them back.
+  assert.equal(c.history.at(-1).content, '[ADDED]');
+  c.noteInterrupt('Done. That is');
+  assert.equal(c.history.at(-1).content, '[ADDED] (The caller interrupted here.)');
+});
+
+test('if the AI claims a request was added, the caller hears the truth', async () => {
+  const requests = createRequests();
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '[NEED]' }, { text: '[ADDED]' }, { text: '[ADDED]' }], requests);
+  await collect(c.respond('We need water'));
+  assert.match(await collect(c.respond('Yes, but hurry')), /Shall I put that on/);
+  assert.match(await collect(c.respond('yes')), /^Done/);
+  assert.match(await collect(c.respond('did it work?')), /number 1, for Crawford, is still waiting/);
+  assert.equal(requests.list().length, 1);
 });
 
 test('anything but a clear yes goes back to the agent, and nothing is added', async () => {
@@ -636,7 +650,7 @@ test('hospital and water news is marked as made up, and never guessed', () => {
 
 test('bleach amounts are said and texted from our records', async () => {
   const { c, client } = talk([{ tool: 'get_advice', input: { topic: 'water' } }, { text: '[ADVICE] Shall I text you that?' }]);
-  assert.match(await collect(c.respond('is the water safe?')), /at least one minute.*2 drops of household bleach to each litre.*30 minutes/);
+  assert.match(await collect(c.respond('is the water safe?')), /at least one minute.*3 to 5 percent chlorine.*2 drops for each litre, or half a teaspoon for a 20 litre bucket.*30 minutes/);
   assert.ok(!JSON.stringify(client.requests[1].messages).includes('drops'));
   assert.match(buildText({ topic: 'water' }), /^Making water safe:.*2 drops/s);
   assert.match(buildText({ topic: 'illness' }), /leptospirosis/);

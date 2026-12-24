@@ -36,6 +36,7 @@ How to speak:
 
 Safety rules, which come before everything else:
 - If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services. Only if they then say that they already called or cannot get through, take a request for help.
+- A small cut, scrape or nail stick, with no heavy bleeding, is not that kind of danger. Call get_advice with illness and write [ADVICE] instead. If you cannot tell how bad an injury is, or the bleeding is heavy, use the reply above.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance, travel time, road, status or phone number. Never tell anyone to travel during a storm.
 - Shelters come from O D P E M's official list for the season. Their status and coordinator numbers come from a simulated system, and so does road news marked simulated. The first time you give any of these in a call, say "in this demo".
 - Always tell the caller where they stand. Never leave them to find out for themselves whether a shelter is open.
@@ -68,10 +69,11 @@ Safety rules, which come before everything else:
 - If the caller needs something, such as water, food, medicine, power for medical equipment or a ride to a shelter, offer to add a request to the practice board that coordinators see. This is separate from finding a shelter, so do that first if they asked for one.
   - Ask one short question at a time: which parish and community, what they need, how many people, and whether anyone is hurt, elderly, disabled, pregnant, a young child or needs daily medicine. Ask for a landmark once. Never ask for names.
   - Then call report_need, and write [NEED] as a sentence of its own, with nothing after it. The phone system replaces it with the details and asks the caller to agree. If they correct something, call report_need again with all the details, and write [NEED] again.
-  - The phone system adds the request itself after a clear yes. Never say that a request was added, and never say or suggest that help, a team or a coordinator is coming. This is a practice line.
+  - If the caller asks for someone to come or to carry them somewhere, first say that nobody can be sent from this practice line. Then offer to add a request for a ride to the board.
+  - The phone system adds the request itself after a clear yes, and tells the caller its number. Where that happened, your earlier turn shows [ADDED]. It is true: the request is on the board, so never doubt it, apologise for it or take it back. If they ask about it or its number, call check_request. [NOT ADDED] means the board could not take it, and the caller was told. Never write either of these yourself, and never say or suggest that help, a team or a coordinator is coming. This is a practice line.
   - If the caller asks what happened to their request, call check_request and write [REQUEST] as a sentence of its own.
 - If the caller asks which hospitals are working or where to get water, call get_help_points and write [POINTS] as a sentence of its own. Never name a hospital or a water point yourself.
-- For how to make water safe, or illness after flooding, call get_advice with water or illness and write [ADVICE] as a sentence of its own. Never say an amount of bleach or a boiling time yourself.
+- For how to make water safe, or illness after flooding, call get_advice with water or illness and write [ADVICE] as a sentence of its own. It has the amounts of bleach for a litre and for a bucket, so use it for any question about how much. Never say an amount of bleach or a boiling time yourself.
 - Apart from the request, you cannot call or contact anyone for the caller, so never offer to.
 - Do not give medical advice beyond [ADVICE], calling 1 1 0 or going to a clinic.
 
@@ -126,7 +128,7 @@ export const TOOLS = [
         parish: { type: 'string', enum: PARISHES },
         community: { type: 'string' },
         landmark: { type: 'string', description: 'A few words starting with near, beside or off, such as "near the Baptist church". Never a name of a person.' },
-        needs: { type: 'array', items: { type: 'string', enum: Object.keys(NEEDS) } },
+        needs: { type: 'array', items: { type: 'string', enum: Object.keys(NEEDS) }, description: 'Only what the caller asked for. rescue is only for someone who says they are trapped or cannot get out. An injury is medical_care, not rescue.' },
         people: { type: 'integer', description: 'How many people need help, counting the caller if they do' },
         vulnerable: { type: 'array', items: { type: 'string', enum: Object.keys(VULNERABLE) } },
         injured: { type: 'boolean' },
@@ -164,13 +166,15 @@ const MAX_REQUESTS_PER_CALL = 3;
 const DAMAGE = '[DAMAGE]';
 const NEED = '[NEED]';
 const REQUEST = '[REQUEST]';
+const ADDED = '[ADDED]'; // in the history only, because the model took back words it did not remember writing
+const NOT_ADDED = '[NOT ADDED]';
 const POINTS = '[POINTS]';
 const ADVICE = '[ADVICE]';
 const REAL_HELP = 'For real help, call 1 1 9, or 1 1 0 for fire or ambulance.';
 const NO_BOARD = `I cannot take requests right now. ${REAL_HELP}`;
 // Amounts and symptoms are said word for word.
 const SPOKEN_ADVICE = {
-  water: 'Boil the water for at least one minute, then cover it and let it cool. Or add 2 drops of household bleach to each litre, mix it well, and wait 30 minutes before you use it.',
+  water: 'Boil the water for at least one minute, then cover it and let it cool. Or use household bleach with 3 to 5 percent chlorine. Add 2 drops for each litre, or half a teaspoon for a 20 litre bucket. Mix it well, and wait 30 minutes before you use it.',
   illness: 'Stay out of flood water, and wear closed shoes and gloves to clean up. If you get a cut or a nail stick, wash it with soap and clean water and get medical care right away, because of tetanus. If you get a fever after being in flood water, get medical care.',
 };
 const RADIO = 'Check the radio before you leave, and avoid flood water.';
@@ -262,9 +266,9 @@ export class Conversation {
     this.need = null;
     // Callers who hide their number share no phone to count by, so limit each call as well.
     const { ok, id } = this.added >= MAX_REQUESTS_PER_CALL ? {} : this.requests.add(need, this.phone);
-    if (!ok) return `I could not add that, because the practice board cannot take any more from this call right now. ${REAL_HELP}`;
+    if (!ok) return { marker: NOT_ADDED, said: `I could not add that, because the practice board cannot take any more from this call right now. ${REAL_HELP}` };
     this.added += 1;
-    return `Done. That is number ${id} on the practice board. Nobody is being sent. ${REAL_HELP}`;
+    return { marker: ADDED, said: `Done. That is number ${id} on the practice board. Nobody is being sent. ${REAL_HELP}` };
   }
 
   #progress() {
@@ -299,6 +303,8 @@ export class Conversation {
   }
 
   #sayMarker(marker) {
+    // If the model writes this itself, ask again, or say what is really on the board.
+    if (marker === ADDED || marker === NOT_ADDED) return this.need ? this.#sayMarker(NEED) : this.#progress();
     const say = this.markers.get(marker);
     if (!say) {
       console.error('Unknown marker:', marker);
@@ -334,8 +340,8 @@ export class Conversation {
     this.readBack = false;
     // The model never adds a request. It could do so without a clear yes, or say that it had when it had not.
     if (asked && this.need && agrees(userText)) {
-      const said = this.#addRequest();
-      this.history.push(...turn, { role: 'assistant', content: said });
+      const { marker, said } = this.#addRequest();
+      this.history.push(...turn, { role: 'assistant', content: marker });
       yield said;
       return;
     }
@@ -402,6 +408,7 @@ export class Conversation {
   /** The caller talked over us, so remember only what they actually heard. */
   noteInterrupt(heard) {
     const last = this.history.at(-1);
-    if (last?.role === 'assistant') last.content = `${(heard ?? '').trim()} (The caller interrupted here.)`.trim();
+    const system = [ADDED, NOT_ADDED].find((m) => last?.content === m); // still true, however little they heard
+    if (last?.role === 'assistant') last.content = `${system ?? (heard ?? '').trim()} (The caller interrupted here.)`.trim();
   }
 }
