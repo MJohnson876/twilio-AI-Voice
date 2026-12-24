@@ -1,13 +1,14 @@
 import { createServer } from 'node:http';
 import twilio from 'twilio';
 import { WebSocketServer } from 'ws';
-import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, STILL_THERE } from './agent.js';
+import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, ONE_MOMENT, STILL_THERE } from './agent.js';
 import { PARISHES } from './data.js';
 import { createTexter } from './sms.js';
 
 const MAX_BODY = 64 * 1024;
 const MAX_CALL_MS = 10 * 60 * 1000; // the number is public, so one call cannot run up the bill
 // perChar is a rough speaking time, so silence is counted from when we stop talking.
+const SLOW_REPLY_MS = 1200; // then say something, so the caller does not hear dead air
 const SILENCE = { quietMs: 12 * 1000, perChar: 70 };
 
 async function readForm(req) {
@@ -33,7 +34,7 @@ export function buildTwiml(host) {
   return response.toString();
 }
 
-export function createHotline({ client, model, host, authToken, send, stormStatus, silence = SILENCE }) {
+export function createHotline({ client, model, host, authToken, send, stormStatus, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
   const signed = (req, url, params) =>
     twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
 
@@ -67,12 +68,12 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, silence }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, silence, slowReplyMs }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send, stormStatus, silence }) {
+function handleCall(ws, { client, model, send, stormStatus, silence, slowReplyMs }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
@@ -98,11 +99,17 @@ function handleCall(ws, { client, model, send, stormStatus, silence }) {
   async function answer(text, signal) {
     const started = Date.now();
     let chars = 0;
-    for await (const token of conversation.respond(text, signal)) {
-      if (signal.aborted) break;
-      if (!chars) console.log(`First words after ${Date.now() - started} ms`);
-      chars += token.length;
-      say(token, false);
+    const slow = setTimeout(() => !signal.aborted && say(ONE_MOMENT, false), slowReplyMs);
+    try {
+      for await (const token of conversation.respond(text, signal)) {
+        clearTimeout(slow);
+        if (signal.aborted) break;
+        if (!chars) console.log(`First words after ${Date.now() - started} ms`);
+        chars += token.length;
+        say(token, false);
+      }
+    } finally {
+      clearTimeout(slow);
     }
     if (signal.aborted) return;
     say('', true);

@@ -250,3 +250,25 @@ test('a silent caller is asked once, then the call ends politely', async (t) => 
   });
   assert.match(await res.text(), /<Say>.*Goodbye.*<Hangup\/>/);
 });
+
+test('a slow reply starts with "one moment" instead of dead air', async (t) => {
+  const client = fakeClient([{ text: 'Here you are.', slow: true }]);
+  const slow = createHotline({ client, host, authToken, slowReplyMs: 5 });
+  slow.listen(0);
+  await once(slow, 'listening');
+  t.after(() => slow.close());
+  const ws = await openCall(slow.address().port);
+  const inbox = [];
+  ws.on('message', (d) => inbox.push(JSON.parse(d)));
+  ws.send(JSON.stringify({ type: 'setup', from: '+18765550100' }));
+  ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'hello', last: true }));
+  while (!inbox.at(-1)?.last) await once(ws, 'message');
+  assert.equal(inbox.map((m) => m.token).join(''), 'One moment, please. Here you are.');
+  ws.close();
+});
+
+test('advice comes three tips at a time', async () => {
+  const { c } = talk([]);
+  const { say_now: now, only_if_they_want_more: more } = await c.runTool({ name: 'get_advice', input: { topic: 'kit' } });
+  assert.deepEqual([now.length, more.length], [3, 4]);
+});

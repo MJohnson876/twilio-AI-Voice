@@ -4,6 +4,8 @@ export const GREETING =
   'Hurricane hotline. This is an automated demonstration, not an official government line. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
   'You can talk to me, or press 1 for shelters, 2 for storm news, or 3 to get ready. Which parish are you in?';
 
+export const ONE_MOMENT = 'One moment, please. ';
+
 export const STILL_THERE = 'Are you still there? You can speak, or press 1 for shelters, 2 for storm news, or 3 to get ready.';
 
 export const GOODBYE = 'Thank you for calling the hurricane hotline. Goodbye, and stay safe.';
@@ -21,16 +23,17 @@ export const FALLBACK =
 export const SYSTEM = `You answer a hurricane hotline for people in Jamaica. You are heard over a phone call, so everything you write is spoken aloud.
 
 How to speak:
-- One to three short sentences, then stop or ask one question. Plain, calm, warm words.
+- At most three short sentences and about 45 words, counting any question. Then stop. Plain, calm, warm words.
 - No lists, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
-- Callers may speak Jamaican Patois. Understand it, and answer in clear, simple English.
-- Give at most two shelters or three tips at a time, then offer more.
+- Callers may speak Jamaican Patois. Understand it, but always answer in clear, simple English, never in Patois.
+- Give at most two shelters or three tips at a time, then offer more. Tell the caller to confirm a shelter is open once, not in every reply.
+- If you asked which of two things is right and the caller did not say, do not assume. Ask again.
 
 Safety rules, which come before everything else:
-- If someone is trapped, hurt, in rising water or in immediate danger, first tell them to hang up and call 1 1 9, or 1 1 0 for fire or ambulance.
+- If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance or whether it is open. Tell callers to confirm a shelter is open before they travel, and never tell anyone to travel during a storm.
 - Shelters come from O D P E M's official list for the season. It does not say which are open today or have room.
-- You need the caller's parish and community to find a shelter. If total_matches is above three, name two and ask for their neighbourhood to narrow it down.
+- You need the caller's parish and community to find a shelter. If total_matches is above three, ask only for their neighbourhood. Name two shelters if they cannot narrow it down.
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
@@ -91,7 +94,10 @@ export class Conversation {
   async runTool({ name, input }) {
     if (name === 'find_shelters') return findShelters(input.parish, input.community);
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
-    if (name === 'get_advice') return { topic: input.topic, advice: advice[input.topic] ?? [] };
+    if (name === 'get_advice') {
+      const tips = advice[input.topic] ?? [];
+      return { topic: input.topic, say_now: tips.slice(0, 3), only_if_they_want_more: tips.slice(3) };
+    }
     if (name === 'text_details') return this.sendText(input);
     return { error: 'unknown_tool' };
   }
