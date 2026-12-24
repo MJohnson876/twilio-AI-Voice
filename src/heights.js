@@ -31,10 +31,14 @@ export function groundAt(parish, spoken) {
 
 const ESTIMATE = 'That is an estimate, so if you see higher ground closer, go there.';
 
+/** The same for someone who is only asking, starting with how high the place is. */
+export const aboutPlace = (ground) => `${ground.safe ? '' : `By satellite heights, parts of ${ground.name} are low and close to the sea. `}${wayUp(ground)}`;
+
 /** The way to high ground, as one or two sentences. */
 export function wayUp({ name, safe, inland, way, walk, to, road }) {
   if (safe === 'high') return `By satellite heights, ${name} is already on high ground. If you are there now, stay there.`;
   if (safe) return `On my map, ${name} is already more than 2 miles from the sea. If you are there now, stay there.`;
+  if (!inland) return `${name} is nearly surrounded by the sea. Get away from the water, and go to the highest ground you can reach.`;
   if (!way) return `From ${name}, go ${inland}, away from the sea, to the highest ground you can reach.`;
   const what = to === 'high' ? 'nearest high ground I know of' : 'nearest place I know of that is far enough from the sea';
   const where = road ? `, around ${road.replace(/ - /g, ' to ')}` : '';
@@ -96,7 +100,7 @@ export function placeIn(spoken, knownParish = null) {
     if (!isPlace(gram)) continue;
     const having = parishesWith(gram.key);
     if (inParish && having.includes(listedAs(inParish))) return { parish: inParish, community: map.places[listedAs(inParish)][gram.key][0] };
-    if (parish || having.length !== 1 || gram.key.length < 6) continue;
+    if (parish || having.length !== 1 || gram.key.length < 5) continue;
     return { parish: having[0] === listedAs('Kingston') ? 'Kingston' : having[0], community: map.places[having[0]][gram.key][0] };
   }
   return parish ? { parish } : null;

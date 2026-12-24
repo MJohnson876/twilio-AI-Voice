@@ -110,13 +110,15 @@ def main(folder):
     def compass(angle):
         return COMPASS[round(angle / 45) % 8]
 
+    reach = 78  # cells, about a mile and a half
+    up, along = np.mgrid[reach:-reach - 1:-1, -reach:reach + 1]
+    disc = np.hypot(up, along * scale) <= reach
+
     def away_from_sea(at):
-        """The bearing of the ground furthest from the sea within about a mile."""
+        """The bearing in which the distance to the sea grows most, over the ground within about a mile and a half."""
         row, column = cell(*at)
-        reach = 52
-        square = to_sea[row - reach:row + reach + 1, column - reach:column + reach + 1]
-        r, c = np.unravel_index(square.argmax(), square.shape)
-        return math.degrees(math.atan2((c - reach) * scale, reach - r))
+        rise = (to_sea[row - reach:row + reach + 1, column - reach:column + reach + 1] - to_sea[row, column]) * disc
+        return math.degrees(math.atan2(float((rise * along * scale).sum()), float((rise * up).sum())))
 
     def walk_to(end, start, before, from_safety=False):
         """The length of the way found, or None if it goes towards the sea or along the shore."""
@@ -131,6 +133,18 @@ def main(folder):
             if inland[at] < min(inland[start] - 150, SHORE_M) or (from_safety and shore[i]):
                 return None
         return total if by_shore <= MAX_SHORE_M + inland[start] else None
+
+    def stays_dry(at, name):
+        """Whether someone who just keeps going that way for a mile stays on land."""
+        angle = math.radians(COMPASS.index(name) * 45)
+        steps = [cell(at[0] + d * math.cos(angle) / 111195, at[1] + d * math.sin(angle) / 111195 / scale) for d in range(0, 1601, 30)]
+        return not any(sea[spot] for spot in steps[7:])  # the first 200 metres can be a pier or a beach
+
+    def keeps_inland(road, at, start_inland):
+        """Whether no part of the road is nearer the sea than the start, so that its name cannot lead someone back."""
+        ends_of_road = np.unique(edges[edges[:, 4] == road][:, :2])
+        near = ends_of_road[metres(points[ends_of_road], at) <= 10000]
+        return inland[near].min() >= max(start_inland, SHORE_M)
 
     # A shelter placed by its community may be in any of the places its entry names, so all of them must be high.
     named = {parish: {k: (lat, lon) for k, (_, lat, lon) in places.items()} for parish, places in island['places'].items()}
@@ -180,6 +194,9 @@ def main(folder):
                 continue
             inland_way = away_from_sea(at)
             entry = {'inland': compass(inland_way)}
+            if not stays_dry(at, entry['inland']):
+                turned = [compass(inland_way + turn) for turn in (45, -45, 90, -90)]
+                entry['inland'] = next((name for name in turned if stays_dry(at, name)), None)
             if start is not None:
                 costs, before = dijkstra(graph, indices=start, limit=MAX_SHELTER_M, return_predecessors=True)
                 near = safe_ends[costs[safe_ends] <= MAX_WALK_M]
@@ -188,11 +205,11 @@ def main(folder):
                     if abs((way - inland_way + 180) % 360 - 180) > MAX_TURN:
                         continue
                     walk = walk_to(int(end), start, before)
-                    if walk is not None:
+                    if walk is not None and stays_dry(at, compass(way)):
                         entry.update(way=compass(way), walk=round(walk + off_road), to='high' if low[end] >= HIGH_M else 'inland')
-                        road = names[edges[best[(before[end], end)], 4]] if end != start else ''
-                        if road:
-                            entry['road'] = road
+                        road = edges[best[(before[end], end)], 4] if end != start else 0
+                        if road and keeps_inland(road, points[end], inland[start]):
+                            entry['road'] = names[road]
                         break
                 add_shelters(entry, start, off_road, costs, before)
             tally['way' if 'way' in entry else 'direction'] += 1
@@ -205,6 +222,7 @@ def main(folder):
         'places': out,
     }
     (DATA / 'heights.json').write_text(json.dumps(result, separators=(',', ':'), ensure_ascii=False))
+    print([(p, k) for p, places in out.items() for k, v in places.items() if v.get('inland', 1) is None])
     print(tally, len(shelters), 'of', len(island['shelters']), 'placed shelters are on high ground')
 
 

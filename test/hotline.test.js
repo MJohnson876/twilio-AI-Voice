@@ -1182,7 +1182,7 @@ test('every place on the map gets a clear way that never follows the shore', () 
       const ground = groundAt(parish, name);
       if (!ground) continue; // two places with one spelling
       const say = wayUp(ground);
-      assert.match(say, /already on high ground|already more than 2 miles from the sea|, go (north|south|east|west|northeast|northwest|southeast|southwest), away from the sea/, name);
+      assert.match(say, /already on high ground|already more than 2 miles from the sea|, go (north|south|east|west|northeast|northwest|southeast|southwest), away from the sea|surrounded by the sea/, name);
       assert.ok(say.split(' ').length <= 75, say);
     }
   }
@@ -1226,6 +1226,16 @@ test('a caller who reports a tsunami hears what to do, then the way, then a shel
   assert.ok(alternates(c.history));
   assert.match(await collect(start().respond('the sea is pulling back, I am in Negril')), /^Go to high ground now, on foot if you can\. From Negril/);
   assert.match(await collect(start().respond('tsunami warning, I need a shelter in Port Antonio')), /^Go to high ground now, .*From Port Antonio.*The nearest shelter/);
+  assert.match(await collect(start().respond('tsunami! my children and I are in Hope Bay')), /^Go to high ground now, .*From Hope Bay/);
+  const up = start();
+  await collect(up.respond('a tsunami is coming, I am in Lucea'));
+  assert.match(await collect(up.respond('mi reach high ground, weh fi do now')), /^Stay there/);
+  assert.match(await collect(up.respond('I need a shelter')), /^The nearest shelter/);
+  assert.match(await collect(up.respond('can I drive')), /^Go on foot if you can/);
+  const slow = talk([{ text: '[ADVICE tsunami]' }]).c;
+  await collect(slow.respond('tsunami'));
+  assert.match(await collect(slow.respond('yes it is coming now')), /^Go to high ground now/);
+  assert.match(await collect(slow.respond('Negril')), /From Negril, go south/);
   const high = await collect(start().respond('they said a tsunami is coming, I am in Mandeville'));
   assert.match(high, /^By satellite heights, Mandeville is already on high ground\. If you are there now, stay there\./);
 });
@@ -1242,7 +1252,7 @@ test('someone hurt, or somewhere else, does not get the way in place of help', a
 
 test('how high a place is can be asked before any danger', async () => {
   const { c } = talk([{ tool: 'find_high_ground', input: { parish: 'Portland', community: 'Port Antonio' } }, { text: '[HIGH GROUND]' }]);
-  assert.match(await collect(c.respond('If a tsunami came to Port Antonio, where would I go?')), /^From Port Antonio, go south.*only for a tsunami/);
+  assert.match(await collect(c.respond('If a tsunami came to Port Antonio, where would I go?')), /^By satellite heights, parts of Port Antonio are low.* From Port Antonio, go south.*only for a tsunami/);
   assert.equal(c.tsunami, false);
   assert.match(buildText({ topic: 'tsunami', way: wayUp(groundAt('Portland', 'Port Antonio')) }), /From Port Antonio, go south/);
 });

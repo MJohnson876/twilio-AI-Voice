@@ -7,6 +7,7 @@ export const GO_HIGH = `Go to high ground now, or as far inland as you can, on f
 export const WHERE_ARE_YOU = 'If you can stay on the line, tell me your parish and community, and I will tell you which way to go.';
 export const CANNOT_WARN = 'I cannot check tsunami warnings, so do not wait for one.';
 
+const BY_CAR = 'Go on foot if you can. If you cannot walk that far, get away from the sea any way you can, and do not drive through water. Go now, and do not wait.';
 export const STAY_THERE = 'Stay there until officials say it is safe.';
 const NOW_ON_FOOT = 'Go to high ground now, on foot if you can.';
 /** What to do first, once we know the way. It leads with the action, for a caller who hangs up early. */
@@ -72,6 +73,10 @@ const ASKS = /^\W*(is|are|will|can|do|does|any|have|has|what|how|where|which)\b/
 /** A question about getting ready, not about a wave that may be on its way. */
 export const onlyAsking = (words) => /\b(if|when|prepare|ready|plan|learn|about tsunamis?|in a tsunami|safety advice)\b|^(a )?tsunamis?$/.test(words);
 
+/** "Tsunami! We are in Hope Bay." It counts as one happening once the caller has named a place. */
+export const namesTsunami = (words) => TSUNAMI.test(words) && !NOT_NOW.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !onlyAsking(words)
+  && !/\b(ever|safe|safety|advice|high|drill)\b/.test(words);
+
 /** A tsunami and an earthquake in one call, and not a question about getting ready. */
 export const mayBringTsunami = (words, doubt) => TSUNAMI.test(words) && (doubt === 'earthquake' || QUAKE.test(words)) && !NO_WARNING.test(words) && !onlyAsking(words);
 
@@ -102,7 +107,7 @@ function dangerNow(words) {
 const STOPPED = /^(ok |okay |yes |alright )*(it|(the|di) shaking|shaking|everything)?( \w+){0,2} ?(stop|stopped|over|finished|done)( now)?$/;
 const NEGATIVE = /n't\b|\b(not|never|cannot|cyaan|nah|no)\b/;
 const HIGH_GROUND = /\b(high|higher) (ground|enough|place|land)\b|\bhow high\b/;
-const ALREADY_THERE = /\b(reached|already|made it|got to|(i am|i'm|we are|we're|now) (\w+ )?(on|at))\b/;
+const ALREADY_THERE = /\b(reach|reached|already|made it|got to|(i am|i'm|we are|we're|now) (\w+ )?(on|at))\b/;
 const FLOOD_WATER = String.raw`(water|flood|flooding|river|gully|ford)\b(?! (tank|truck|pipe|point|road|shop|commission))`;
 const THROUGH_WATER = new RegExp(
   String.raw`\b(drive|driving|walk|walking|wade|wading|ride|pass|go)\b( \w+){0,2} (through|tru|across)( (?!to\b)\w+){0,3} ${FLOOD_WATER}`
@@ -113,11 +118,16 @@ const CANNOT = /(\b(cannot|cyaan)|n't)( \w+){0,2} (cross|go|get|drive|walk|pass)
 const MEANS_TO = /\ba go\b|\b(can|could|should|may|safe|okay|ok|alright|not deep|shallow|want|waan|wan|wanna|need|trying|try|going|gonna|have to|must|haffi)\b/;
 
 /** What the caller must hear without waiting for the model, or null. now names the danger, if one is happening. */
-export function answerNow(words, { now, doubt }) {
+export function answerNow(words, { now, doubt, tsunami, toldTsunami }) {
   const danger = dangerNow(words);
   if (danger) return { now: danger, topic: danger, say: danger === 'tsunami' ? GO_HIGH : SPOKEN_ADVICE[danger], ...(danger === 'tsunami' && { needsWay: true }) };
   if (/\bvolcan/.test(words)) return { say: 'I have no information about volcanoes. I can help with hurricanes, floods, earthquakes, tsunamis, landslides, fires and droughts.' };
   if (SOMEONE_HURT.test(words)) return null;
+  // "Yes, it is coming now", after a first mention that could have been a question.
+  if (toldTsunami && !tsunami && /\b(it|wave|one) (is |a |just )*(coming|come|here|happening)\b|\b(right now|happening now|coming now)\b/.test(words) && !NOT_NOW.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !/\b(storm|hurricane|rain)\b/.test(words)) {
+    return { now: 'tsunami', topic: 'tsunami', say: GO_HIGH, needsWay: true };
+  }
+  if (tsunami && /\b(drive|driving|car|vehicle|taxi|bus)\b/.test(words) && !allClear(words)) return { topic: 'tsunami', say: BY_CAR };
   if (now === 'earthquake_now' && STOPPED.test(words) && !NEGATIVE.test(words)) return { topic: 'earthquake_after', say: SPOKEN_ADVICE.earthquake_after };
   if (now === 'earthquake_now' && (NEGATIVE.test(words) || /\bstill\b/.test(words)) && /\b(stop|stopped|over|done|finished|shaking|a shake)\b/.test(words)) {
     return { now, topic: now, say: SPOKEN_ADVICE.earthquake_now };

@@ -54,6 +54,7 @@ A caller who reports a tsunami first hears "go to high ground now, on foot if yo
 - ODPEM's booklet says to go 100 feet (30 metres) up, or 2 miles (3 kilometres) inland. We ask for 45 metres, or 4 kilometres inland on ground above 10 metres, because the model can count trees and roofs as ground.
 - A place counts as high only if the lowest ground around it does. Around a shelter that is only placed by its community, that means half a mile, and every community in its entry must be high too. 376 shelters pass.
 - A way is only given if it leads away from the sea and does not follow the shore. Where there is none within 5 miles, the caller hears just the direction.
+- A road is only named if no part of it is nearer the sea than where the caller starts.
 - **These are estimates, not official evacuation routes**, and callers are told so. We found no published evacuation map for the whole island. The check does not know about bridges, rivers or fallen buildings.
 
 ## Reporting a need, and the coordinator board
