@@ -941,3 +941,28 @@ test('someone waiting for an ambulance is told that nobody can be sent', async (
   assert.equal(await collect(c.respond('he is bleeding badly')), hangUp);
   assert.equal(await collect(c.respond('when is the ambulance coming?')), `${hangUp} Nobody can be sent from this line.`);
 });
+
+test('a yes after storm news never sends an older text', async () => {
+  const sent = [];
+  const client = fakeClient([
+    { tool: 'get_advice', input: { topic: 'kit' } }, { text: 'Pack water. Shall I text you the list?' },
+    { tool: 'get_storm_status', input: {} }, { text: 'No storm. Shall I text you that?' }, { text: 'I cannot text storm news.' },
+    { tool: 'get_advice', input: { topic: 'kit' } }, { text: 'Shall I text you the list?' }, { text: 'It is on your phone.' },
+  ]);
+  const c = new Conversation({ client, model: 'test', stormStatus: async () => ({ storms: [] }), sendText: async ({ topic }) => { sent.push(topic); return { ok: true }; } });
+  await collect(c.respond('what goes in a kit'));
+  assert.match(await collect(c.respond('yes')), /^I have sent it/);
+  await collect(c.respond('is a storm near?'));
+  assert.equal(await collect(c.respond('yes')), 'I cannot text storm news.');
+  await collect(c.respond('the kit again?'));
+  assert.equal(await collect(c.respond('yes')), 'It is on your phone.');
+  assert.deepEqual(sent, ['kit']);
+});
+
+test('asked about a waiting request in an emergency, we say it is not on the board', async () => {
+  const hangUp = 'Please hang up now and call 1 1 9, or 1 1 0.';
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: hangUp }, { text: hangUp }], createRequests());
+  await collect(c.respond('We need water'));
+  assert.equal(await collect(c.respond('my baby is sick')), hangUp);
+  assert.match(await collect(c.respond('did you add it?')), /Your request is not on the practice board yet\.$/);
+});
