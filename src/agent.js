@@ -76,7 +76,7 @@ export const TOOLS = [
   },
   {
     name: 'text_details',
-    description: "Text details to the caller's own phone, only after they agree. For shelters, pass the ids from find_shelters.",
+    description: "Text details to the caller's own phone, only after they agree. For shelters, pass the ids from find_shelters. One text holds up to three shelters you have named, so never offer a full list.",
     input_schema: {
       type: 'object',
       properties: {
