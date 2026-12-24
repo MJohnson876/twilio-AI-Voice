@@ -2,7 +2,7 @@ import { advice, findShelters, PARISHES } from './data.js';
 import { roadNews } from './travel.js';
 
 export const GREETING =
-  'Hurricane hotline demonstration. This is not an official line, and shelter status is simulated. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
+  'Hurricane hotline demonstration. This is not an official line, and shelter status and road news are simulated. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
   'You can talk to me, or press 1 for shelters, 2 for storm news, or 3 to get ready. Which parish are you in?';
 
 export const ONE_MOMENT = 'One moment, please. ';
