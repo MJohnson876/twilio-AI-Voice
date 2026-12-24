@@ -1322,6 +1322,12 @@ test('a caller who cannot get through hears the direct lines again', async () =>
   assert.equal(await collect(c.respond('Nobody is answering')), `${LINES_FOR_MAY_PEN} How many people need help?`);
 });
 
+test('a read-back after the direct lines does not give the emergency numbers a third time', async () => {
+  const { c } = caller([{ text: HANG_UP_NOW }, { tool: 'report_need', input: { ...NEED, needs: ['rescue'] } }, { text: '' }], createRequests());
+  await collect(c.respond('My brother is trapped in Black River'));
+  assert.match(await collect(c.respond('119 is not answering')), /call 1 1 9 or 1 1 0 again\. I have this\. .*Yes or no\?$/);
+});
+
 test('a caller who asks for a station number gets it from our list, or is asked where they are', async () => {
   const { c, client } = talk([]);
   assert.match(await collect(c.respond('What is the number for the police station?')), /^Call 1 1 9 for the police, .* Which parish and community are you in\?$/);
@@ -1338,6 +1344,12 @@ test('a fire brings the fire station line, and a tsunami brings none', async () 
   assert.match(await collect(fire.respond('My house is on fire')), /1 1 0 for the fire brigade.*Christiana fire station, call 8 7 6, 9 6 4, 2 4 4 4\. If nobody answers there, call 1 1 0 again\.$/);
   const wave = talk([]).c;
   assert.doesNotMatch(await collect(wave.respond('There is a tsunami coming, I am in Annotto Bay St Mary')), /try the station/);
+  assert.match(await collect(wave.respond('what is the police number')), /Annotto Bay police, call 8 7 6, 9 9 6, 2 2 4 4/); // but they get it if they ask
+});
+
+test('a question about preventing a fire is not answered as if the house were burning', async () => {
+  const { c } = talk([{ tool: 'get_advice', input: { topic: 'fire' } }, { text: '[ADVICE fire]' }]);
+  assert.equal(await collect(c.respond('how do I prepare my house against fire')), SPOKEN_ADVICE.fire_before);
 });
 
 test('the model cannot read out a station number of its own', async () => {

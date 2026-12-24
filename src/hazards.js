@@ -32,6 +32,7 @@ export const SPOKEN_ADVICE = {
   tsunami: `I cannot check tsunami warnings. If you are near the sea and felt strong shaking, or the sea pulls back, do not wait for one. ${GO_HIGH}`,
   flood: 'Never walk or drive through flood water, even if it does not look deep. If a flash flood is possible, move to higher ground right away, and do not wait to be told. If you have to leave home, turn off the electricity first, but only if you are dry and not standing in water.',
   landslide: 'If you think the land may slide, leave right away and warn your neighbours. Signs are new cracks in walls or the ground, doors that start to stick, leaning trees or poles, and a rumbling sound. Keep away from the bottom of the slope, and do not go back until officials say it is safe.',
+  fire_before: 'Do not leave irons, hot plates or other appliances plugged in, and keep matches and candles away from children. Put a smoke detector near where people sleep. Know two ways out of every room, and practise getting out.',
   fire: 'Get everyone out now, and stay out. Then call 1 1 0 for the fire brigade. Keep low if there is smoke, and do not open a door that feels hot.',
 };
 export const WEAK_OR_STRONG_BLEACH = 'I only have amounts for 3 to 5 percent bleach, so boil the water instead. Boil it for at least one minute, then cover it and let it cool.';

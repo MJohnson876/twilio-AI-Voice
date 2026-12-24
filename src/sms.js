@@ -26,6 +26,7 @@ const TITLES = {
   flood_after: 'After a flood:',
   landslide: 'If the land may slide:',
   fire: 'If there is a fire:',
+  fire_before: 'Preventing a fire at home:',
   drought: 'Saving water in a drought:',
   kit: 'Emergency kit:',
   water: 'Making water safe:',

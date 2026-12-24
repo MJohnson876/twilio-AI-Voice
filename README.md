@@ -66,7 +66,7 @@ A caller who reports a tsunami first hears "go to high ground now, on foot if yo
 - `data/stations.json` has 19 police and 28 fire numbers, each with the pages it was read from on December 24, 2026. Police numbers come from notices by the Jamaica Constabulary Force or the Jamaica Information Service, a United Nations sheet and news reports, and fire numbers from the Jamaica Fire Brigade and two directories. Numbers that the sources disagree on were left out.
 - **There is no direct police line for Westmoreland**, because the notices from there give different numbers. Callers there get the fire station only.
 - None of the numbers was called to check it. Have the police and the fire brigade confirm the list before real use.
-- The server says the numbers, never the AI, and any other station number the AI writes is dropped. They are left out while a tsunami is possible, because the caller must move first.
+- The server says the numbers, never the AI, and any other station number the AI writes is dropped. While a tsunami is possible, callers only hear them if they ask, because they must move first.
 
 ## Reporting a need, and the coordinator board
 

@@ -117,7 +117,7 @@ Stay on natural disasters and staying safe in them. Politely turn down anything 
 
 const TOPICS = [
   'hurricane_before', 'hurricane_during', 'hurricane_after', 'earthquake_before', 'earthquake_now', 'earthquake_after', 'tsunami',
-  'flood', 'flood_after', 'landslide', 'fire', 'drought', 'kit', 'water', 'illness',
+  'flood', 'flood_after', 'landslide', 'fire', 'fire_before', 'drought', 'kit', 'water', 'illness',
 ];
 
 export const TOOLS = [
@@ -213,6 +213,8 @@ export const TOOLS = [
 
 const WANTS_SHELTER = /\bshelters?\b/;
 const PLANNING = /\b(if|when|would|ever|prepare|ready|plan|how high|safe from|advice)\b/;
+const PREVENTING = /\b(prepare|preparing|prevent|preventing|ready|plan|avoid|protect)\b/;
+const BURNING = /\b(on fire|burning|smoke|flames|fire (is )?(coming|spreading|near|start\w*))\b/;
 const WHICH_WAY = /\b(which way|what way|which part|weh part|where (do|can|should|must|to) (i |we |mi )?(go|run|head)|where (is|are) (the )?(high|higher|safe)|weh (mi|wi|fi) (fi )?(go|run))\b/;
 const SOMEONE_ELSE = /\b(mother|mama|father|sister|brother|son|daughter|granny|grand\w+|aunt\w*|uncle|cousin|friend|wife|husband)\b/; // who may be somewhere else
 const MAX_ANSWER_WORDS = 14; // a longer answer holds more than a place
@@ -455,8 +457,8 @@ export class Conversation {
   }
 
   /** Direct lines to say after 119 and 110, once in a call unless the caller asks or cannot get through. */
-  #directLines({ service, again = false } = {}) {
-    if (this.tsunami) return ''; // they must move, and stations by the sea may be empty
+  #directLines({ service, again = false, asked = false } = {}) {
+    if (this.tsunami && !asked) return ''; // they must move, and stations by the sea may be empty
     const found = stationsFor(this.place ?? undefined, service).filter((s) => again || !this.linesSaid.has(s.phone));
     for (const s of found) this.linesSaid.add(s.phone);
     return sayLines(found);
@@ -472,7 +474,7 @@ export class Conversation {
     const found = stationsFor(this.place, only);
     const missing = ['police', 'fire'].filter((s) => (!only || s === only) && !found.some((f) => f.service === s));
     const none = missing.length ? `I have no direct ${missing.join(' or ')} line for ${this.place.parish} that I can be sure of.` : '';
-    return [EMERGENCY_FIRST, this.#directLines({ service: only, again: true }), none].filter(Boolean).join(' ');
+    return [EMERGENCY_FIRST, this.#directLines({ service: only, again: true, asked: true }), none].filter(Boolean).join(' ');
   }
 
   /** Holds what to say about high ground, for the marker. */
@@ -598,7 +600,9 @@ export class Conversation {
   /** Works from the topic, not from what was looked up last, because the model also writes the marker without looking anything up. */
   #sayAdvice(wanted) {
     if (!wanted) return WHICH_DANGER;
-    const topic = wanted === 'earthquake_now' && alreadyShook(this.#heardWords()) ? 'earthquake_after' : wanted;
+    const words = this.#heardWords();
+    const topic = wanted === 'earthquake_now' && alreadyShook(words) ? 'earthquake_after' : wanted === 'fire' && PREVENTING.test(words) && !BURNING.test(words) ? 'fire_before' : wanted === 'fire_before' && BURNING.test(words) ? 'fire' : wanted;
+    if (topic === 'fire_before') this.topic = topic;
     if (/^earthquake_(now|after)$/.test(topic)) this.doubt ??= 'earthquake';
     this.toText = { topic };
     // The model understands more ways of saying that a wave may come than our phrases do.
@@ -781,7 +785,7 @@ export class Conversation {
     } else if (wantsWay) urgent = { ...urgent, topic: 'tsunami', say: await this.#wayNow(this.ground, wantsShelter) };
     const station = wantsLine(words) ?? (said && words.split(' ').length <= MAX_ANSWER_WORDS ? this.askedStation : null);
     this.askedStation = null;
-    if (!urgent && station && !this.tsunami) urgent = { say: this.#stationNumber(station), text: this.toText?.topic, record: LINES };
+    if (!urgent && station) urgent = { say: this.#stationNumber(station), text: this.toText?.topic, record: LINES };
     this.now = urgent?.now ?? (!urgent && /n't\b|\b(not|still)\b/.test(words) ? this.now : null); // "it has not stopped"
     if (urgent) {
       if (urgent.now === 'tsunami') {
@@ -904,6 +908,7 @@ export class Conversation {
           this.giveNumbers = false;
           const record = ending === LEFT_OFF ? WAS_LEFT_OFF : readsBack && this.need && ending ? NEED : ending;
           ending = `${numbers} ${ending}`.trim();
+          if (stationLines && ending.startsWith(REAL_HELP)) ending = ending.slice(REAL_HELP.length).trim(); // they have just heard to try again
           const lines = this.#linesAfter(partial, ending);
           if (lines) ending = ending.includes(REAL_HELP) ? ending.replace(REAL_HELP, `${REAL_HELP} ${lines}`) : `${lines} ${ending}`.trim();
           if (ending) partial = [partial.replace(/\[NEED\][.,]?/g, '').trim(), numbers, lines && LINES, record].filter(Boolean).join(' ');

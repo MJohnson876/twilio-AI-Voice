@@ -119,6 +119,14 @@
     "In a bad storm, stay awake and listen for cracking or rumbling.",
     "Do not go back until officials say it is safe."
   ],
+  "fire_before": [
+    "Do not leave irons, hot plates or other appliances plugged in.",
+    "Keep matches and candles away from children, and never smoke in bed.",
+    "Do not use extension cords in place of proper wiring.",
+    "Keep gasoline and other flammable liquids away from the house.",
+    "Put a smoke detector near where people sleep.",
+    "Know two ways out of every room, and practise getting out."
+  ],
   "fire": [
     "Get everyone out, and stay out.",
     "Call 110 for the fire brigade.",
