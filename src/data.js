@@ -85,6 +85,13 @@ function sharesPlace(shelter, others) {
 
 const minutesAway = ({ travel }) => (travel?.in_the_same_community ? 0 : travel?.drive_minutes ?? Infinity);
 const byDrive = (a, b) => minutesAway(a) - minutesAway(b) || 0; // Infinity - Infinity is NaN
+
+/** Drives from the landmark the caller named, or from their community if the landmark is not on our map. */
+export function drivesFrom(travel, parish, startingPoint, community) {
+  const tried = [startingPoint, community].filter(Boolean).map((spoken) => travel?.(parish, spoken));
+  return tried.find((from) => from?.place) ?? tried[0];
+}
+
 const usable = (s) => s.status === 'open' && !s.travel?.no_open_road;
 
 /**
@@ -99,7 +106,7 @@ export function findShelters(parish, community, { anyMatch = false, startingPoin
   const base = { parish: name, season: data.season, ...(data.sample && { say_first: 'This is a test, and these shelters are not real.' }), total_in_parish: inParish.length };
   if (!community && !shelterName) return { ...base, shelters: [], next_step: 'ask_for_community' };
 
-  const from = (startingPoint || community) && travel?.(name, startingPoint || community);
+  const from = drivesFrom(travel, name, startingPoint, community);
   if (from) base.starting_point = from.place ?? { not_on_our_map: startingPoint || community };
   const describe = (list) => list.map((s) => {
     // The written number is for texts. Here the agent only gets the one to say aloud.
