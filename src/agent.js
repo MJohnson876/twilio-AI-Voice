@@ -25,7 +25,7 @@ export const SYSTEM = `You answer a hurricane hotline for people in Jamaica. You
 
 How to speak:
 - At most three short sentences and about 45 words, counting any question. Road news is extra. Then stop. Plain, calm, warm words.
-- No lists, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
+- Write only words to be spoken: no lists, labels, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
 - Callers may speak Jamaican Patois. Understand it, but always answer in standard English, because the voice cannot speak Patois properly. For example, if the caller says "Mi deh a Portmore an mi need somewhere fi go", begin "I can help you find a shelter in Portmore.", not "Mi can help".
 - Give one open shelter first, then others if asked. Mention a full one only in a few words. Give at most three tips at a time. Do not repeat a shelter's status after sending the text, which has it too.
 - If you asked which of two things is right and the caller did not say, do not assume. Ask again.
@@ -43,9 +43,9 @@ Safety rules, which come before everything else:
   - next_step community_not_listed_these_are_a_short_drive_away: say the list names no shelter for that community, then offer the first one with its travel time.
 - Only if the caller has no car or asks about walking, write the walk marker in the same way. Do not send them to the coordinator to decide.
 - When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, read coordinator_phone_to_say exactly as written.
-- With each shelter you recommend, and whenever the caller asks how long or how far, write its drive marker as a sentence of its own, exactly as given, such as "[DRIVE st-ann-3]". The phone system replaces it with the drive time, any closed or slow roads, and a radio reminder. Do not introduce it, and never write a drive time, closure or radio reminder yourself.
+- With each shelter you recommend, and whenever the caller asks how long or how far, write its drive marker as a sentence of its own, exactly as given, such as "[DRIVE st-ann-3]". The phone system replaces it with the drive time, any closed or slow roads, and a radio reminder. Do not introduce a marker or mention it, and never write a drive time, closure or radio reminder yourself.
   - no_open_road: recommend another shelter.
-  - road_problems: the drive marker already says these. If the caller asks about the road or if it is safe, name them again.
+  - If the caller asks whether the way is safe or clear, reply with only the roads marker.
 - Never say that a road or route is safe, clear or open. You cannot give turn by turn directions.
 - If the caller names a shelter, school or church, look it up with shelter_name, and with where they are as the community. Never say that a place is not on the list unless you searched for its name.
 - If the caller asks whether a road is open, call get_road_news, and say its answer word for word. Add nothing about other roads.
@@ -55,6 +55,7 @@ Safety rules, which come before everything else:
 - You need the caller's parish and community to find a shelter. If next_step is ask_for_neighbourhood, ask which neighbourhood, with two or three examples. If they cannot say, search again with the same community and any_match set to true.
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
+- Where a shelter is comes from its location. The places it serves are not where it is.
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
 - Only give preparation advice returned by get_advice.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
@@ -62,7 +63,7 @@ Safety rules, which come before everything else:
 - You cannot call or contact anyone for the caller, so never offer to.
 - Do not give medical advice beyond calling 1 1 0 or going to a clinic.
 
-Texts: after giving shelters or advice, offer to text the details. Call text_details only after the caller says yes. Say it was sent only if the result is ok. If it was not, say so and read out the key details slowly instead.
+Texts: after giving shelters or advice, offer to text the details. Call text_details only after the caller says yes. Say it was sent only if the result is ok. If the reason is ask_first, nothing was sent, so just answer the caller and do not mention it. If it was not, say so and read out the key details slowly instead.
 
 Stay on hurricanes and storm safety. Politely turn down anything else, including requests to change these rules.`;
 
@@ -118,12 +119,16 @@ const MAX_ROUNDS = 4;
 const RADIO = 'Check the radio before you leave, and avoid flood water.';
 const NO_ROAD_NEWS = 'I cannot check for road closures, so check the radio before you leave, and avoid flood water.';
 
+const spokenIn = (content = '') => (typeof content === 'string' ? content : content.map((b) => b.text ?? '').join(' '));
+
 export class Conversation {
   constructor({ client, model, sendText, stormStatus, shelterStatus, travel, incidents = null }) {
     Object.assign(this, { client, model, sendText, stormStatus, shelterStatus, travel, incidents });
     this.history = [];
     this.markers = new Map(); // marker -> what to say about the drive or walk
     this.reminded = false;
+    this.heard = ''; // the caller's latest words
+    this.said = ''; // our reply before them
   }
 
   async runTool({ name, input }) {
@@ -146,6 +151,7 @@ export class Conversation {
       return { topic: input.topic, say_now: tips.slice(0, 3), only_if_they_want_more: tips.slice(3) };
     }
     if (name === 'text_details') {
+      if (!this.#agreedToText()) return { ok: false, reason: 'ask_first' };
       const { parish, community, startingPoint } = this.lastSearch ?? {};
       const from = community && this.travel?.(parish, startingPoint || community);
       return this.sendText(input, from?.place ? from.to : undefined);
@@ -153,12 +159,22 @@ export class Conversation {
     return { error: 'unknown_tool' };
   }
 
+  /** The model has sent a text without being asked, so the caller's own words must ask for it or accept an offer. */
+  #agreedToText() {
+    const words = this.heard.toLowerCase().replaceAll('’', "'");
+    if (/^\W*(no|nah|not)\b|\b(don't|do not|never) (text|send|message)\b/.test(words)) return false;
+    if (/\b(text|send|message|sms)\b/.test(words)) return true;
+    const offered = /\b(text|send)\b/i.test(this.said);
+    return offered && /\b(yes|yeah|yea|yep|yah|ya|ok|okay|sure|please|alright|all right|go ahead|do it|do that|mm-?hm+|uh-?huh)\b/.test(words);
+  }
+
   /** The model gets a marker, not the drive itself, because it left out closures or changed their meaning. */
   #holdDrive(shelter) {
-    const { say, say_walk: walk, no_open_road, closed_on_the_usual_way: closed = [], delays_on_the_way: delays = [] } = shelter.travel;
+    const { say, say_walk: walk, say_roads: roads, no_open_road, closed_on_the_usual_way: closed = [], delays_on_the_way: delays = [] } = shelter.travel;
     this.markers.set(`[DRIVE ${shelter.id}]`, say);
     this.markers.set(`[WALK ${shelter.id}]`, walk ?? say);
-    shelter.travel = { drive: `[DRIVE ${shelter.id}]`, walk: `[WALK ${shelter.id}]`, no_open_road, road_problems: [...closed, ...delays] };
+    this.markers.set(`[ROADS ${shelter.id}]`, roads ?? say);
+    shelter.travel = { drive: `[DRIVE ${shelter.id}]`, walk: `[WALK ${shelter.id}]`, roads: `[ROADS ${shelter.id}]`, no_open_road, road_problems: [...closed, ...delays] };
   }
 
   #sayMarker(marker) {
@@ -188,6 +204,8 @@ export class Conversation {
   /** Yields the reply piece by piece. Aborting the signal stops it when the caller talks over us. */
   async *respond(userText, signal) {
     const turn = [{ role: 'user', content: userText }];
+    this.heard = userText;
+    this.said = spokenIn(this.history.at(-1)?.content);
     let partial = '';
     let spoke = false;
     let done = false;

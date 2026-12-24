@@ -32,7 +32,7 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 - Any storm feed other than the live one is announced as a drill.
 - Calls end after ten minutes, because the number is public.
 - Requests that are not signed by Twilio are refused.
-- At most three texts per call, only to the caller's own number.
+- At most three texts per call, only to the caller's own number, and only after their own words ask for one or accept the offer.
 
 ## Try it by typing
 

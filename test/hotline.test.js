@@ -465,8 +465,28 @@ test('the drive is spoken from our records, with one radio reminder per call', a
   const first = await collect(c.respond('Waterford'));
   assert.equal(first, `Portsmouth Primary School is open. ${drive81} Check the radio before you leave, and avoid flood water. Shall I text you?`);
   assert.ok((await collect(c.respond('how long?'))).startsWith(`${drive81} `));
-  assert.equal(await collect(c.respond('can I walk?')), 'It is about 40 minutes on foot. Go only if officials say it is safe.');
+  assert.equal(await collect(c.respond('can I walk?')), 'It is about 40 minutes on foot. Go only if officials say it is safe. Southern Parade in Portmore is closed because of flooding.');
   const seen = JSON.stringify(client.requests[1].messages);
   assert.ok(seen.includes('[DRIVE st-catherine-81]') && !seen.includes('minutes'));
-  assert.match(seen, /road_problems.*Southern Parade/);
+});
+
+test('no text is sent until the caller agrees', async () => {
+  const tries = async (said, heard) => {
+    let sent = 0;
+    const { c } = talk([{ text: said }, { tool: 'text_details', input: { topic: 'kit' } }, { text: 'Done.' }], async () => { sent += 1; return { ok: true }; });
+    await collect(c.respond('hello'));
+    await collect(c.respond(heard));
+    return sent === 1;
+  };
+  const offer = 'Shall I text you the details?';
+  for (const heard of ['Yes please', 'ya man', 'Okay.', 'text it to me', 'Can you send me that?']) assert.ok(await tries(offer, heard), heard);
+  for (const heard of ['can I walk there?', 'No thanks', "no, don't text me", 'which one is open?']) assert.ok(!(await tries(offer, heard)), heard);
+  assert.ok(!(await tries('It is open.', 'Okay.')));
+  assert.ok(await tries('It is open.', 'Text me the address'));
+});
+
+test('asked if the way is safe, we never say yes', () => {
+  assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say_roads, 'I cannot say that the way is safe. High Street in Black River is slow because of fallen trees.');
+  assert.match(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say_roads, /cannot say that the way is safe.*does not mean it is clear/);
+  assert.match(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4', createTravel()).say_roads, /cannot check for road closures/);
 });
