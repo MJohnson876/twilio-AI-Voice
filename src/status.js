@@ -12,6 +12,9 @@ function coordinatorPhone(shelter) {
   return `876-555-01${line} extension ${shelter.id.split('-').at(-1)}`;
 }
 
+// "876-555-0111 extension 10" becomes "8 7 6, 5 5 5, 0 1 1 1, extension 1 0".
+const toSay = (phone) => phone.replaceAll('-', ', ').replace(' extension', ', extension').replace(/\d+/g, (digits) => [...digits].join(' '));
+
 // The same shelter always gets the same made-up numbers, so a call and its text agree.
 function madeUp(id) {
   let hash = 0;
@@ -24,7 +27,8 @@ function madeUp(id) {
 }
 
 export function simulatedStatus(shelter, event = 'active') {
-  const contact = { simulated: true, coordinator_phone: coordinatorPhone(shelter) };
+  const phone = coordinatorPhone(shelter);
+  const contact = { simulated: true, coordinator_phone: phone, coordinator_phone_to_say: toSay(phone) };
   // Shelters only open for an event. If there is none, or we cannot tell, the coordinator is the one to ask.
   if (event !== 'active') return { ...contact, status: event };
   const { status, capacity, people } = demoStatus.shelters[shelter.id] ?? madeUp(shelter.id);

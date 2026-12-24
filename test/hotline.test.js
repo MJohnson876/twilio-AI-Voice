@@ -291,6 +291,9 @@ test('simulated numbers can never reach a real phone, and each coordinator has t
   const phones = shelterData.shelters.map((s) => simulatedStatus(s).coordinator_phone);
   for (const phone of phones) assert.match(phone, /^876-555-01\d\d extension \d+$/);
   assert.equal(new Set(phones).size, phones.length);
+  const { shelters: [shelter] } = findShelters('St. Catherine', 'Waterford', { statusOf: (s) => simulatedStatus(s) });
+  assert.equal(shelter.coordinator_phone_to_say, '8 7 6, 5 5 5, 0 1 0 1, extension 8 1');
+  assert.equal(shelter.coordinator_phone, undefined);
 });
 
 test('a full shelter is reported, and one with room is listed first', () => {
@@ -306,8 +309,9 @@ test('when nothing has room, linked shelters with room are offered', () => {
   const statusOf = (s) => (full.has(s.id) ? { status: 'full', spaces_left: 0 } : { status: 'open', spaces_left: 9 });
   const found = findShelters('St. Catherine', 'Waterford', { statusOf });
   assert.equal(found.next_step, 'none_has_room');
-  assert.ok(found.alternatives.length > 0);
-  assert.ok(found.alternatives.every((s) => s.status === 'open' && s.parish === 'St. Catherine' && !full.has(s.id)));
+  assert.equal(found.alternatives_are, 'serving_some_of_the_same_communities');
+  assert.deepEqual([found.alternative.status, found.alternative.parish], ['open', 'St. Catherine']);
+  assert.ok(!full.has(found.alternative.id) && found.only_if_they_want_another);
 });
 
 test('shelters are on standby until a storm is near', async () => {

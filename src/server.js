@@ -140,6 +140,7 @@ function handleCall(ws, { client, model, send, stormStatus, shelterStatus, silen
         stormStatus,
         shelterStatus,
       });
+      stormStatus?.(); // fetch now, so the first storm question is not slow
       waitForCaller(GREETING.length);
     } else if (!conversation) {
       if (msg.type === 'error') console.error('Relay error:', msg.description);

@@ -77,17 +77,23 @@ export function findShelters(parish, community, { anyMatch = false, statusOf, da
   }
   if (near.length) {
     if (!statusOf) return { ...base, shelters: near.slice(0, MAX_RESULTS), total_matches: near.length };
-    const withStatus = (list) => list.map((s) => ({ ...s, ...statusOf(s) }));
+    // The written number is for texts. Here the agent only gets the one to say aloud.
+    const withStatus = (list) => list.map((s) => {
+      const { coordinator_phone: _, ...status } = statusOf(s);
+      return { ...s, ...status };
+    });
     // Shelters with room come first, so a full one is never the only answer when another has space.
     const checked = withStatus(near).sort((a, b) => (b.status === 'open') - (a.status === 'open'));
     const result = { ...base, shelters: checked.slice(0, MAX_RESULTS), total_matches: near.length };
     if (['open', 'standby', 'unknown'].includes(checked[0].status)) return result;
     const others = withStatus(inParish.filter((s) => !near.some((n) => n.id === s.id))).filter((s) => s.status === 'open');
     const linked = others.filter((s) => sharesPlace(s, near));
+    const [best, another] = linked.length ? linked : others;
     return {
       ...result,
       next_step: 'none_has_room',
-      alternatives: (linked.length ? linked : others).slice(0, 2),
+      alternative: best,
+      only_if_they_want_another: another,
       alternatives_are: linked.length ? 'serving_some_of_the_same_communities' : 'elsewhere_in_the_parish_distance_unknown',
     };
   }
