@@ -43,14 +43,10 @@ Safety rules, which come before everything else:
   - next_step community_not_listed_these_are_a_short_drive_away: say the list names no shelter for that community, then offer the first one with its travel time.
 - If a caller has no car, give the walk_minutes, or the miles if there is none, and say to go only if officials say it is safe. Do not send them to the coordinator to decide.
 - When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, read coordinator_phone_to_say exactly as written.
-- With each shelter you recommend, say how long the drive is, from its travel:
-  - say: say it word for word, as one piece, every time you give the drive. It is an estimate without traffic. Give miles only if asked.
-  - in_the_same_community: say it is in that community, with no time. The caller may still need to travel.
+- With each shelter you recommend, and whenever the caller asks how long or how far, write its drive marker as a sentence of its own, exactly as given, such as "[DRIVE st-ann-3]". The phone system replaces it with the drive time, any closed or slow roads, and a radio reminder. Never write a drive time, closure or radio reminder yourself.
   - no_open_road: recommend another shelter.
   - mostly_along: name these roads only if asked. They are on the way, never where a shelter is.
-  - known false: say you cannot estimate the drive to that one.
-  - road_news cannot_check: if asked about roads, say you cannot check for closures, and to listen to the radio.
-- Never say that a road or route is safe, clear or open. The first time in a call that you give a travel time, add "Check the radio before you leave, and avoid flood water." Never say it, or anything like it, a second time in a call. You cannot give turn by turn directions.
+- Never say that a road or route is safe, clear or open. You cannot give turn by turn directions.
 - If the caller names a shelter, school or church, look it up with shelter_name, and with where they are as the community. Never say that a place is not on the list unless you searched for its name.
 - If the caller asks whether a road is open, call get_road_news, and say its answer word for word. Add nothing about other roads.
 - If starting_point says spelling_differs, check the name with the caller. If it is not_on_our_map, ask for a nearby community or landmark, once.
@@ -60,7 +56,6 @@ Safety rules, which come before everything else:
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
-- If is_sample_data is true, say clearly that this is a test and the shelters are not real.
 - Only give preparation advice returned by get_advice.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
 - If is_drill is true, first say whether real_storms_now has any real storm near Jamaica. Then say "for this drill" before the details of the storm being replayed. A real storm always matters more than the drill. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
@@ -120,10 +115,15 @@ export const TOOLS = [
 
 const MAX_ROUNDS = 4;
 
+const RADIO = 'Check the radio before you leave, and avoid flood water.';
+const NO_ROAD_NEWS = 'I cannot check for road closures, so check the radio before you leave, and avoid flood water.';
+
 export class Conversation {
   constructor({ client, model, sendText, stormStatus, shelterStatus, travel, incidents = null }) {
     Object.assign(this, { client, model, sendText, stormStatus, shelterStatus, travel, incidents });
     this.history = [];
+    this.drives = new Map(); // shelter id -> what to say about the drive there
+    this.reminded = false;
   }
 
   async runTool({ name, input }) {
@@ -133,9 +133,11 @@ export class Conversation {
       const community = input.community || ((anyMatch || input.shelter_name) && this.lastSearch?.parish === parish ? this.lastSearch.community : undefined);
       const startingPoint = input.starting_point || (this.lastSearch?.parish === parish ? this.lastSearch.startingPoint : undefined);
       if (community) this.lastSearch = { parish, community, startingPoint };
-      return findShelters(parish, community, {
+      const result = findShelters(parish, community, {
         anyMatch: anyMatch === true, startingPoint, shelterName: input.shelter_name, statusOf: await this.shelterStatus?.(), travel: this.travel,
       });
+      for (const s of [...(result.shelters ?? []), result.alternative, result.only_if_they_want_another]) if (s?.travel) this.#holdDrive(s);
+      return result;
     }
     if (name === 'get_road_news') return roadNews(this.incidents, input);
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
@@ -149,6 +151,37 @@ export class Conversation {
       return this.sendText(input, from?.place ? from.to : undefined);
     }
     return { error: 'unknown_tool' };
+  }
+
+  /** The model gets a marker, not the drive itself, because it left out closures or changed their meaning. */
+  #holdDrive(shelter) {
+    const { say, no_open_road, walk_minutes, miles, mostly_along } = shelter.travel;
+    this.drives.set(shelter.id, say);
+    shelter.travel = { drive: `[DRIVE ${shelter.id}]`, no_open_road, walk_minutes, miles, mostly_along };
+  }
+
+  #sayDrive(marker) {
+    const say = this.drives.get(marker.match(/^\[DRIVE ([\w-]+)\]$/)?.[1]);
+    if (!say) {
+      console.error('Unknown marker:', marker);
+      return '';
+    }
+    if (this.reminded) return say;
+    this.reminded = true;
+    return `${say} ${this.incidents ? RADIO : NO_ROAD_NEWS}`;
+  }
+
+  /** Replaces markers in streamed text, holding back only an unfinished one. */
+  #speaker() {
+    let held = '';
+    return (text) => {
+      held += text;
+      const open = held.lastIndexOf('[');
+      const cut = open >= 0 && !held.includes(']', open) ? open : held.length;
+      const ready = held.slice(0, cut).replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayDrive(marker));
+      held = held.slice(cut);
+      return ready;
+    };
   }
 
   /** Yields the reply piece by piece. Aborting the signal stops it when the caller talks over us. */
@@ -171,12 +204,14 @@ export class Conversation {
           },
           { signal },
         );
+        const speak = this.#speaker();
         for await (const event of stream) {
           if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue;
           if (!partial && spoke) yield ' ';
           partial += event.delta.text;
           spoke = true;
-          yield event.delta.text;
+          const words = speak(event.delta.text);
+          if (words) yield words;
         }
         const message = await stream.finalMessage();
         turn.push({ role: 'assistant', content: message.content });

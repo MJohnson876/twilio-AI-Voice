@@ -129,6 +129,8 @@ function closedSentence(closures) {
   return `${names} ${closures.length > 1 ? 'are' : 'is'} closed because of ${causes}`;
 }
 
+const UNKNOWN = { known: false, say: 'I cannot estimate the drive to that one.' };
+
 const driveSentences = (from, minutes, closures, delays) => [
   `It is about ${minutes} minutes' drive from ${from}.`,
   closures.length && `${closedSentence(closures)}, so that time is for another way round.`,
@@ -168,15 +170,15 @@ export function createTravel({ incidents = null } = {}) {
   return (parish, spoken) => {
     const place = findPlace(parish, spoken);
     const start = place && nearestJunction(place.at);
-    if (!start) return { place: null, to: () => ({ known: false }) };
+    if (!start) return { place: null, to: () => UNKNOWN };
     const usual = quickestFrom(start.junction, () => 1);
     const today = affected.size ? quickestFrom(start.junction, slowdown) : usual;
 
     const to = (shelter) => {
       const [lat, lon, how] = map.shelters[shelter.id] ?? [];
       const end = how && nearestJunction([lat, lon]);
-      if (!end || usual.seconds(end.junction) === Infinity) return { known: false };
-      if (how === 'community' && metres(place.at, [lat, lon]) < SAME_PLACE_M) return { known: true, from: place.name, in_the_same_community: true };
+      if (!end || usual.seconds(end.junction) === Infinity) return UNKNOWN;
+      if (how === 'community' && metres(place.at, [lat, lon]) < SAME_PLACE_M) return { known: true, from: place.name, in_the_same_community: true, say: `It is in the same community, ${place.name}.` };
       const base = {
         known: true,
         from: place.name,

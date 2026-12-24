@@ -451,3 +451,20 @@ test('every closed road on the usual way is named in one sentence', () => {
   assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say, 'It is about 10 minutes\' drive from Black River. High Street in Black River is slow because of fallen trees, and that time allows for it.');
   assert.equal(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say, 'It is about 5 minutes\' drive from Papine.');
 });
+
+test('the drive is spoken from our records, with one radio reminder per call', async () => {
+  const find = { tool: 'find_shelters', input: { parish: 'St. Catherine', community: 'Waterford' } };
+  const { c, client } = talk([
+    find,
+    { text: 'Portsmouth Primary School is open. [DRIVE st-catherine-81]. Shall I text you?' },
+    { text: '[DRIVE st-catherine-81] [DRIVE made-up] Anything else?' },
+  ]);
+  c.travel = demoTravel;
+  c.incidents = simulatedIncidents;
+  const drive81 = "It is about 10 minutes' drive from Waterford. Southern Parade is closed because of flooding, so that time is for another way round.";
+  const first = await collect(c.respond('Waterford'));
+  assert.equal(first, `Portsmouth Primary School is open. ${drive81} Check the radio before you leave, and avoid flood water. Shall I text you?`);
+  assert.ok((await collect(c.respond('how long?'))).startsWith(`${drive81} `));
+  const seen = JSON.stringify(client.requests[1].messages);
+  assert.ok(seen.includes('[DRIVE st-catherine-81]') && !seen.includes('drive_minutes') && !seen.includes('Southern Parade is closed'));
+});

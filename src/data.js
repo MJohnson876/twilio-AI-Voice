@@ -96,7 +96,7 @@ export function findShelters(parish, community, { anyMatch = false, startingPoin
   const name = matchParish(parish);
   if (!name) return { error: 'unknown_parish', parishes: PARISHES };
   const inParish = data.shelters.filter((s) => s.parish === listedAs(name));
-  const base = { parish: name, season: data.season, is_sample_data: data.sample, total_in_parish: inParish.length };
+  const base = { parish: name, season: data.season, ...(data.sample && { say_first: 'This is a test, and these shelters are not real.' }), total_in_parish: inParish.length };
   if (!community && !shelterName) return { ...base, shelters: [], next_step: 'ask_for_community' };
 
   const from = (startingPoint || community) && travel?.(name, startingPoint || community);

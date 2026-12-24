@@ -26,7 +26,7 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 - Shelters come from ODPEM's [National Emergency Shelter Listing 2026-2027](https://www.odpem.gov.jm/shelters/). The list does not say which are open, so status comes from the simulated system, and the greeting, the agent and the texts all say so.
 - Simulated coordinator numbers use 555-0100 to 555-0199, which are reserved for fiction, so they cannot reach a real person.
 - If the caller's community is not on the list, the agent only offers shelters within an estimated 30-minute drive. If it cannot place the community on the map, it asks for the nearest town.
-- Drive times are estimates without traffic. The agent never says that a route is safe, and tells callers to check the radio and never drive through flood water.
+- Drive times are estimates without traffic, and never a promise that a route is safe. The server words the drive time, closed roads and radio reminder itself, because in tests the AI sometimes left a closure out or changed its meaning.
 - If there is no source of road news, the agent says it cannot check for closures.
 - Storm facts come only from the feed. The agent is told never to predict a storm's path, and if the feed is down it says it cannot check, not that there is no storm.
 - Any storm feed other than the live one is announced as a drill.
