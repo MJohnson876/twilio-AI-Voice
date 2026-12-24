@@ -13,7 +13,10 @@ export const PARISHES = [
 
 const MAX_RESULTS = 3;
 const SHORT_DRIVE_MINUTES = 30;
-export const placeKey = (s) => String(s ?? '').toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bmount(ain)?\b|\bmtn\b/g, 'mt').replace(/[^a-z0-9]/g, '');
+// What callers call these towns.
+const SHORT_NAMES = { sav: 'savannalamar', savlamar: 'savannalamar', mobay: 'montegobay', ochi: 'ochorios', porty: 'portantonio', portie: 'portantonio' };
+const bareKey = (s) => String(s ?? '').toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bmount(ain)?\b|\bmtn\b/g, 'mt').replace(/[^a-z0-9]/g, '');
+export const placeKey = (s) => SHORT_NAMES[bareKey(s)] ?? bareKey(s);
 
 export const matchParish = (spoken) => PARISHES.find((p) => placeKey(p) === placeKey(spoken).replace(/parish$/, '')) ?? null;
 
@@ -41,6 +44,17 @@ export function nearSpelling(name, wanted) {
 const places = (s) => [...(s.serves ?? '').split(/[,/&]| and /), ...(s.location ?? '').split(','), s.name]
   .map((p) => placeKey(p.replace(/\bP\.? ?[OA]\b\.?|\b(proper|district)\b/gi, '')))
   .filter(Boolean);
+
+// "Portmoor" and "Portmore" sound alike, though the spelling is too far apart for nearSpelling.
+const sound = (key) => key.replace(/ph/g, 'f').replace(/c(?=[eiy])|z/g, 's').replace(/ck|[cq]/g, 'k').replace(/(?!^)[aeiouhwy]/g, '').replace(/(.)\1+/g, '$1');
+
+/** The one place that sounds like what we heard, or null if there is none or several. For asking, never for assuming. */
+export function soundAlike(names, spoken) {
+  const wanted = sound(bareKey(spoken));
+  if (wanted.length < 3) return null;
+  const found = new Map(names.filter((n) => sound(bareKey(n)) === wanted).map((n) => [bareKey(n), n]));
+  return found.size === 1 ? [...found.values()][0] : null;
+}
 
 // 0 is the best match.
 function score(shelter, wanted) {
@@ -148,6 +162,8 @@ export function findShelters(parish, community, { anyMatch = false, startingPoin
     const close = describe(inParish).filter((s) => s.status !== 'full' && s.status !== 'closed' && minutesAway(s) <= SHORT_DRIVE_MINUTES).sort(byDrive);
     if (close.length) return { ...base, shelters: close.slice(0, MAX_RESULTS), next_step: 'community_not_listed_these_are_a_short_drive_away' };
   }
+  const heard = !located && soundAlike([...inParish.flatMap((s) => (s.serves ?? '').split(/[,/&]| and /).map((p) => p.trim())), ...(travel?.placesIn?.(name) ?? [])], community);
+  if (heard) return { ...base, shelters: [], next_step: 'check_the_name', did_they_mean: heard };
   const elsewhere = [...new Set(search(data.shelters, community).filter((s) => !s.spelling_differs).map((s) => s.parish))];
   return { ...base, shelters: [], next_step: 'ask_for_nearest_town_or_check_parish', same_name_in_other_parishes: elsewhere };
 }

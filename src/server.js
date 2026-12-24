@@ -1,16 +1,17 @@
 import { createServer } from 'node:http';
 import twilio from 'twilio';
 import { WebSocketServer } from 'ws';
-import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, ONE_MOMENT, STILL_THERE } from './agent.js';
-import { PARISHES } from './data.js';
+import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, MENU, NOT_AGREED, ONE_MOMENT } from './agent.js';
+import { HINTS, hintsFor, parishIn } from './hearing.js';
 import { createTexter, E164 } from './sms.js';
+import { forVoice } from './voice.js';
 import { serveMap } from './web.js';
 
 const MAX_BODY = 64 * 1024;
 const MAX_CALL_MS = 10 * 60 * 1000; // the number is public, so one call cannot run up the bill
 // perChar is a rough speaking time, so silence is counted from when we stop talking.
 const SLOW_REPLY_MS = 1200; // then say something, so the caller does not hear dead air
-const SILENCE = { quietMs: 12 * 1000, perChar: 70 };
+const SILENCE = { quietMs: 12 * 1000, afterGreetingMs: 7 * 1000, perChar: 70 };
 
 async function readForm(req) {
   let body = '';
@@ -25,12 +26,16 @@ export function buildTwiml(host) {
   const response = new twilio.twiml.VoiceResponse();
   response.connect({ action: `https://${host}/ended` }).conversationRelay({
     url: `wss://${host}/relay`,
-    welcomeGreeting: GREETING,
+    welcomeGreeting: forVoice(GREETING),
     language: 'en-US',
+    transcriptionProvider: 'Deepgram',
+    speechModel: 'flux', // judges from the words, not just a pause, whether the caller has finished
+    interruptSensitivity: 'medium', // so rain, wind or a voice in the room is less likely to cut a reply off
     ignoreBackchannel: true,
+    // echoPromptFiltering stays off: it drops words we have just said, and we ask callers to say yes or no.
     dtmfDetection: true,
     partialPrompts: true, // tells us the caller is still speaking
-    hints: ['ODPEM', ...PARISHES].join(','),
+    hints: HINTS,
   });
   return response.toString();
 }
@@ -54,9 +59,9 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       const end = new twilio.twiml.VoiceResponse();
       if (params.SessionStatus === 'failed') {
         console.error('Relay failed:', params.ErrorCode, params.ErrorMessage);
-        end.say(FALLBACK);
+        end.say(forVoice(FALLBACK));
       } else if (params.HandoffData) {
-        end.say(GOODBYE);
+        end.say(params.HandoffData.includes('not_agreed') ? `${NOT_AGREED} ${GOODBYE}` : GOODBYE);
       }
       end.hangup();
       return reply(200, 'text/xml', end.toString());
@@ -84,21 +89,30 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
   let running = Promise.resolve();
   let quietTimer;
   let nudged = false;
+  let hinted = null; // the parish whose communities we listen for
   const post = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
-  const say = (token, last) => post({ type: 'text', token, last });
-  const end = (reason) => post({ type: 'end', handoffData: JSON.stringify({ reason }) });
+  const say = (token, last) => post({ type: 'text', token: forVoice(token), last });
+  const end = (reason) => post({ type: 'end', handoffData: JSON.stringify({ reason, ...(conversation?.need && { request: 'not_agreed' }) }) });
   const callTimer = setTimeout(() => end('time_limit'), MAX_CALL_MS);
 
   // Ask once if the line goes quiet, then hang up.
-  function waitForCaller(spokenChars = 0) {
+  function waitForCaller(spokenChars = 0, quietMs = silence.quietMs) {
     clearTimeout(quietTimer);
     if (ws.readyState !== ws.OPEN) return;
     quietTimer = setTimeout(() => {
       if (nudged) return end('silence');
       nudged = true;
-      say(STILL_THERE, true);
-      waitForCaller(STILL_THERE.length);
-    }, silence.quietMs + spokenChars * silence.perChar);
+      const words = conversation.nudge();
+      say(words, true);
+      waitForCaller(words.length);
+    }, quietMs + spokenChars * silence.perChar);
+  }
+
+  /** Once we know the parish, listen for its communities. */
+  function listenFor(parish) {
+    if (!parish || parish === hinted) return;
+    hinted = parish;
+    post({ type: 'hints', hints: hintsFor(parish) });
   }
 
   async function answer(text, signal) {
@@ -117,6 +131,7 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
       clearTimeout(slow);
     }
     if (signal.aborted) return;
+    listenFor(conversation.lastSearch?.parish);
     say('', true);
     waitForCaller(chars);
   }
@@ -124,6 +139,7 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
   function hear(text) {
     clearTimeout(quietTimer);
     nudged = false;
+    listenFor(parishIn(text));
     controller?.abort();
     controller = new AbortController();
     const { signal } = controller;
@@ -151,7 +167,8 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
         phone: E164.test(msg.from ?? '') ? msg.from : null,
       });
       stormStatus?.(); // fetch now, so the first storm question is not slow
-      waitForCaller(GREETING.length);
+      conversation.warmUp();
+      waitForCaller(GREETING.length, silence.afterGreetingMs);
     } else if (!conversation) {
       if (msg.type === 'error') console.error('Relay error:', msg.description);
     } else if (msg.type === 'prompt' && !msg.last) {
@@ -160,6 +177,10 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
       hear(msg.voicePrompt);
     } else if (msg.type === 'dtmf' && KEYS[msg.digit]) {
       hear(KEYS[msg.digit]);
+    } else if (msg.type === 'dtmf') {
+      controller?.abort();
+      say(MENU, true);
+      waitForCaller(MENU.length);
     } else if (msg.type === 'interrupt') {
       controller?.abort();
       // If they cut off "Are you still there?", they did hear the reply before it.

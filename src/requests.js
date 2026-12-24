@@ -131,8 +131,8 @@ export function createRequests({ demo = [], now = Date.now } = {}) {
 export const demoRequests = load('demo_requests.json').requests;
 
 // "Yes" and "yes, put me on the board" agree. "Yes, but it is four people" does not, and goes back to the agent.
-const AGREEING = new Set(['yes', 'yeah', 'yea', 'yep', 'yah', 'ya', 'yuh', 'ok', 'okay', 'alright', 'aright', 'sure', 'correct', 'right', 'please', 'course', 'ahead', 'put', 'add']);
-const FILLER = new Set(['mm', 'hm', 'uh', 'huh', 'all', 'of', 'go', 'that', "that's", 'thats', 'is', 'it', "it's", 'its', 'me', 'us', 'on', 'the', 'to', 'board', 'list', 'do', 'then', 'man', 'sir', 'miss', 'sah', 'thank', 'thanks', 'you', 'i', 'would', 'like', 'want', 'mi', 'so']);
+const AGREEING = new Set(['yes', 'yeah', 'yeh', 'yea', 'yep', 'yah', 'ya', 'yuh', 'ok', 'okay', 'alright', 'aright', 'sure', 'correct', 'right', 'please', 'course', 'ahead', 'put', 'add']);
+const FILLER = new Set(['mm', 'hm', 'uh', 'huh', 'all', 'of', 'go', 'that', "that's", 'thats', 'is', 'it', "it's", 'its', 'me', 'us', 'on', 'the', 'to', 'board', 'list', 'do', 'then', 'man', 'mon', 'sir', 'miss', "ma'am", 'maam', 'sah', 'sounds', 'good', 'thank', 'thanks', 'you', 'i', 'would', 'like', 'want', 'mi', 'so']);
 export function agrees(spoken) {
   if (spoken.includes('?')) return false;
   const said = spoken.toLowerCase().replaceAll('’', "'").replace(/[^a-z0-9']+/g, ' ').trim().split(' ');

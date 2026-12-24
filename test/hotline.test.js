@@ -5,8 +5,9 @@ import { after, before, test } from 'node:test';
 import twilio from 'twilio';
 import WebSocket from 'ws';
 import { Conversation, FALLBACK } from '../src/agent.js';
-import { findShelters, matchParish, PARISHES, shelterData } from '../src/data.js';
+import { findShelters, matchParish, PARISHES, shelterData, soundAlike } from '../src/data.js';
 import { damageData, damageReport } from '../src/damage.js';
+import { HINTS, hintsFor, parishIn } from '../src/hearing.js';
 import { demoHelpPoints, helpPoints } from '../src/helppoints.js';
 import { agrees, createRequests, demoRequests, readNeed, TEAMS } from '../src/requests.js';
 import { createHotline } from '../src/server.js';
@@ -15,6 +16,7 @@ import { buildText, createTexter } from '../src/sms.js';
 import { createShelterStatus, simulatedStatus } from '../src/status.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
 import { createTravel, findPlace, simulatedIncidents } from '../src/travel.js';
+import { forVoice } from '../src/voice.js';
 
 // A stand-in for the Claude client that plays back scripted replies.
 function fakeClient(script) {
@@ -22,6 +24,7 @@ function fakeClient(script) {
   return {
     requests,
     messages: {
+      create: async () => ({}),
       stream(params, { signal } = {}) {
         requests.push(structuredClone(params));
         const step = script.shift();
@@ -555,7 +558,7 @@ test('a request goes on the board only after it is read back and the caller says
   const requests = createRequests();
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '[NEED]' }], requests);
   const heard = await collect(c.respond('We need water and a ride'));
-  assert.equal(heard, "This is a practice line, so nobody will be sent. Here is what I have. 3 people in Crawford, St. Elizabeth, near the school, need drinking water and a ride to a shelter. They include an older person. Shall I put that on the coordinators' practice board, with the last four digits of your number? Please say yes or no.");
+  assert.equal(heard, "I have this. 3 people in Crawford, St. Elizabeth, near the school, need drinking water and a ride to a shelter. They include an older person. This is practice, so nobody will be sent. Shall I add that to the coordinators' practice board, with the last four digits of your number? Yes or no?");
   assert.equal(requests.list().length, 0);
   assert.match(await collect(c.respond('Yes please')), /^Done. That is number 1 on the practice board. Nobody is being sent. .*1 1 9/);
   const [saved] = requests.list();
@@ -580,7 +583,7 @@ test('if the AI claims a request was added, the caller hears the truth', async (
 });
 
 test('the read-back is always spoken once, wherever the AI writes its marker', async () => {
-  const readBack = /^This is a practice line.*Please say yes or no\.$/;
+  const readBack = /^I have this.*Yes or no\?$/;
   for (const script of [
     [{ text: '[NEED]', tool: 'report_need', input: NEED }, { text: '' }],
     [{ tool: 'report_need', input: NEED }, { text: '' }],
@@ -589,7 +592,7 @@ test('the read-back is always spoken once, wherever the AI writes its marker', a
     const { c } = caller(script, createRequests());
     const heard = await collect(c.respond('We need water'));
     assert.match(heard, readBack);
-    assert.equal(heard.split('Here is what I have').length, 2);
+    assert.equal(heard.split('I have this').length, 2);
     assert.equal(c.history.at(-1).content.at(-1).text, '[NEED]');
   }
 });
@@ -648,8 +651,8 @@ test('a yes does not count if the caller talked over the read-back', async () =>
   const requests = createRequests();
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Sure.' }], requests);
   await collect(c.respond('We need water'));
-  c.noteInterrupt('This is a practice line');
-  assert.match(await collect(c.respond('yes')), /Here is what I have\. 3 people/);
+  c.noteInterrupt('I have this. 3 people');
+  assert.match(await collect(c.respond('yes')), /I have this\. 3 people/);
   assert.equal(requests.list().length, 0);
   assert.match(await collect(c.respond('yes')), /^Done/);
 });
@@ -801,4 +804,75 @@ test('a landmark that is not on the map falls back to the community', () => {
   assert.match(shelters[0].travel.say, /drive from Black River\. High Street .* fallen trees/);
   const lost = findShelters('St. Elizabeth', 'Zzyzx', options);
   assert.ok(lost.starting_point.not_on_our_map);
+});
+
+test('numbers and short forms are written out for the voice', () => {
+  for (const [written, said] of [
+    ['call 1 1 9, or 1 1 0', 'call one one nine, or one one zero'],
+    ['115 spaces left', 'one hundred and fifteen spaces left'],
+    ["1.5 miles from St. Elizabeth, near Mt. Pleasant", 'one point five miles from Saint Elizabeth, near Mount Pleasant'],
+    ['October 27, 2025', 'October twenty-seventh, twenty twenty-five'],
+    ['150,304 buildings', 'one hundred and fifty thousand three hundred and four buildings'],
+    ['3 to 5 percent, or 6%', 'three to five percent, or six percent'],
+    ['No numbers here. ', 'No numbers here. '],
+  ]) assert.equal(forVoice(written), said);
+});
+
+test('speech recognition gets the places in the parish, within the limit Deepgram sets', () => {
+  for (const hints of [HINTS, ...PARISHES.map(hintsFor)]) {
+    assert.ok(hints.split(',').length <= 50 && hints.length <= 800);
+    assert.ok(hints.includes('St. Elizabeth'));
+  }
+  assert.match(hintsFor('St. Elizabeth'), /Black River.*Malvern/);
+  assert.equal(parishIn("I'm in Saint Elizabeth, near Santa Cruz"), 'St. Elizabeth');
+  assert.equal(parishIn('Kingston or Hanover'), null);
+});
+
+test('a misheard place is asked about, never assumed, and short names are known', () => {
+  const travel = createTravel();
+  for (const [parish, heard, meant] of [['St. Catherine', 'Portmoor', 'Portmore'], ['St. Thomas', 'Yalas', 'Yallahs'], ['St. Elizabeth', 'Santa Cruise', 'Santa Cruz']]) {
+    const found = findShelters(parish, heard, { travel });
+    assert.deepEqual([found.next_step, found.did_they_mean, found.shelters], ['check_the_name', meant, []]);
+  }
+  assert.equal(soundAlike(['Malvern', 'Melvern'], 'Mulvern'), null);
+  assert.equal(findPlace('Westmoreland', 'Sav').name, 'Savanna-la-Mar');
+  assert.equal(findPlace('St. Ann', 'Ochi').name, 'Ocho Rios');
+});
+
+test('a yes to "are you still there" agrees only to the question it repeats', async () => {
+  const requests = createRequests();
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Here I am.' }], requests);
+  assert.match(c.nudge(), /still there\? You can speak, or press 1/);
+  await collect(c.respond('We need water'));
+  assert.match(c.nudge(), /^Are you still there\? Your request is not on the practice board yet\. Shall I add it\?/);
+  assert.match(await collect(c.respond('yes')), /^Done/);
+  assert.match(c.nudge(), /press 1/);
+  await collect(c.respond('yes'));
+  assert.equal(requests.list().length, 1);
+  assert.ok(alternates(c.history));
+});
+
+test('the caller is not told how the system works', async () => {
+  const { c } = caller([{ text: 'The phone system will read the details back to you now. ', tool: 'report_need', input: NEED }, { text: 'I will read it back.' }], createRequests());
+  assert.match(await collect(c.respond('We need water')), /^I have this\./);
+});
+
+test('the phone line listens for the parish, answers a wrong key, and says if a request was left off', async (t) => {
+  const line = createHotline({ client: fakeClient([{ tool: 'report_need', input: NEED }, { text: '' }]), host, authToken, requests: createRequests(), silence: { quietMs: 60, perChar: 0 } });
+  line.listen(0);
+  await once(line, 'listening');
+  t.after(() => line.close());
+  const ws = await openCall(line.address().port);
+  const inbox = [];
+  ws.on('message', (d) => inbox.push(JSON.parse(d)));
+  const until = async (match) => { while (!inbox.some(match)) await once(ws, 'message'); };
+  ws.send(JSON.stringify({ type: 'setup', from: '+18765550100' }));
+  ws.send(JSON.stringify({ type: 'dtmf', digit: '7' }));
+  await until((m) => /press one for shelters/.test(m.token));
+  ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'Three of us in St Elizabeth need water', last: true }));
+  await until((m) => m.type === 'end');
+  assert.match(inbox.find((m) => m.type === 'hints').hints, /Black River/);
+  assert.ok(inbox.some((m) => /Saint Elizabeth/.test(m.token)));
+  assert.match(inbox.at(-1).handoffData, /not_agreed/);
+  ws.close();
 });

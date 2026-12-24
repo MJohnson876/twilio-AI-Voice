@@ -5,12 +5,15 @@ import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
 import { roadNews } from './travel.js';
 
 export const GREETING =
-  'Hurricane hotline demonstration. This is not an official line, and no help can be sent from it. Shelter status and road news are simulated. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
-  'You can talk to me, or press 1 for shelters, 2 for storm news, 3 to get ready, or 4 to report a need. Which parish are you in?';
+  'Jamaica hurricane hotline. This is an unofficial demonstration. Shelter status and road news are simulated, and nobody can be sent from this line. ' +
+  'If you are in danger, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. Which parish are you in, and what do you need?';
 
 export const ONE_MOMENT = 'One moment, please. ';
 
-export const STILL_THERE = 'Are you still there? You can speak, or press 1 for shelters, 2 for storm news, 3 to get ready, or 4 to report a need.';
+export const MENU = 'You can speak, or press 1 for shelters, 2 for storm news, 3 to get ready, or 4 to report a need.';
+const STILL_THERE = 'Are you still there?';
+
+export const NOT_AGREED = 'I did not hear a yes, so your request is not on the board.';
 
 export const GOODBYE = 'Thank you for calling the hurricane hotline. Goodbye, and stay safe.';
 
@@ -32,6 +35,8 @@ How to speak:
 - Write only words to be spoken: no lists, labels, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
 - Callers may speak Jamaican Patois. Understand it, but always answer in standard English, because the voice cannot speak Patois properly. For example, if the caller says "Mi deh a Portmore an mi need somewhere fi go", begin "I can help you find a shelter in Portmore.", not "Mi can help".
 - Give one open shelter first, then others if asked. Mention a full one only in a few words. Give at most three tips at a time. Do not repeat a shelter's status after sending the text, which has it too.
+- Start with the answer. Do not repeat what the caller said, thank them for each answer, or say what you or the phone system will do next.
+- Their words reach you through speech recognition, which often mishears Jamaican speech and place names. If a word makes no sense but sounds like a place in that parish, use the place and say its name in your reply, so that they can correct you. If you cannot tell what they meant, ask them to say it again.
 - If you asked which of two things is right and the caller did not say, do not assume. Ask again.
 
 Safety rules, which come before everything else:
@@ -57,6 +62,7 @@ Safety rules, which come before everything else:
 - If starting_point says spelling_differs, check the name with the caller. If it is not_on_our_map, ask for a nearby community or landmark, once.
 - Some shelters are not on our map, so never call a shelter the nearest or closest.
 - Say shelter names as they are written. Do not expand or change them.
+- If next_step is check_the_name, ask whether they said did_they_mean, then search again with it.
 - You need the caller's parish and community to find a shelter. If next_step is ask_for_neighbourhood, ask which neighbourhood, with two or three examples. If they cannot say, search again with the same community and any_match set to true.
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
@@ -67,7 +73,8 @@ Safety rules, which come before everything else:
 - If is_drill is true, first say whether real_storms_now has any real storm near Jamaica. Then say "for this drill" before the details of the storm being replayed. A real storm always matters more than the drill. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
 - If the caller, such as a coordinator or a first responder, asks which areas are worst hit or how badly a place was damaged, call get_damage_report. Then write [DAMAGE] as a sentence of its own. The phone system replaces it with the report. Never write damage figures or name damaged places yourself. If it found something, offer to text the before and after map. It covers Hurricane Melissa in 2025 only, so never use it for a newer storm, to say that a place is unharmed, or to tell someone their home is safe.
 - If the caller needs something, such as water, food, medicine, power for medical equipment or a ride to a shelter, offer to add a request to the practice board that coordinators see. This is separate from finding a shelter, so do that first if they asked for one.
-  - Ask one short question at a time: which parish and community, what they need, how many people, and whether anyone is hurt, elderly, disabled, pregnant, a young child or needs daily medicine. Ask for a landmark once. Never ask for names.
+  - If they say what they need, do not tell them where it is given out unless they ask. As soon as you know the place, the need and the number of people, go straight to report_need, even if that is all they told you.
+  - Ask only for what they have not said, one short question at a time: which parish and community, what they need, how many people, and whether anyone is hurt, elderly, disabled, pregnant, a young child or needs daily medicine. Ask for a landmark once. Never ask for names.
   - Then call report_need. The phone system reads the details to the caller and asks them to agree, so write nothing after it. If they correct or add something, call report_need again with all the details. Where the caller heard this, your earlier turn shows [NEED].
   - Until you see [ADDED], the request is not on the board, whatever the caller says. The phone system asks for a yes again by itself.
   - If the caller asks for someone to come or to carry them somewhere, first say that nobody can be sent from this practice line. Then offer to add a request for a ride to the board.
@@ -189,6 +196,9 @@ const NOBODY = /n't\b|\b(no|nobody|not|cannot|never)\b/i;
 const FIRST_AID = /\b(pressure on|press (hard |firmly )?on|tourniquet)\b/i;
 const unsafe = (sentence) => FIRST_AID.test(sentence) || (HELP_COMING.test(sentence) && !NOBODY.test(sentence));
 
+// Nothing a caller needs to hear. The code reads the request back itself, straight after.
+const ABOUT_THE_SYSTEM = /\bphone system\b|\bread (it|this|that|them|the details|your \w+) back\b/i;
+
 // Up to the end of a sentence, but not at the dot in "St. Elizabeth".
 const SENTENCE = /^[^]*?(?<!\b(?:St|Mt|Dr|Mr|Mrs|P|O|A))[.?!]["']?\s+/;
 
@@ -202,7 +212,7 @@ const RECORDS = [ADDED, NOT_ADDED, WAS_LEFT_OFF];
 const POINTS = '[POINTS]';
 const ADVICE = '[ADVICE]';
 const REAL_HELP = 'For real help, call 1 1 9, or 1 1 0 for fire or ambulance.';
-const ASK = "Shall I put that on the coordinators' practice board, with the last four digits of your number? Please say yes or no.";
+const ASK = "Shall I add that to the coordinators' practice board, with the last four digits of your number? Yes or no?";
 const ASK_AGAIN = 'Your request is not on the practice board yet. Shall I add it? Please say yes or no.';
 const LEFT_OFF = 'I have left your request off the board. If something was wrong, tell me, and I will read it to you again.';
 const NOTHING_ADDED = 'Nothing has been added to the board.';
@@ -220,7 +230,7 @@ const RADIO = 'Check the radio before you leave, and avoid flood water.';
 const NO_ROAD_NEWS = 'I cannot check for road closures, so check the radio before you leave, and avoid flood water.';
 
 // The whole reply has to be a yes. "Yes, but can I walk there?" is not one.
-const YES = /^(((yes|yeah|yea|yep|yah|ya|yuh|ok|okay|aright|alright|all right|sure|of course|please|go ahead|go on|do it|do that|do|then|man|sir|miss|sah|so|mm hm+|uh huh|i would|i would like that|mi would like that|that would be good|mi want it|i want it) ?)+|(yes|yeah|ya|please) .{0,12}thank(s| you))$/;
+const YES = /^(((yes|yeah|yeh|yea|yep|yah|ya|yuh|ok|okay|aright|alright|all right|sure|of course|please|go ahead|go on|do it|do that|do|then|man|mon|sir|miss|ma'am|maam|sah|so|mm hm+|uh huh|i would|i would like that|mi would like that|that would be good|mi want it|i want it) ?)+|(yes|yeah|ya|please) .{0,12}thank(s| you))$/;
 
 export class Conversation {
   constructor({ client, model, sendText, stormStatus, shelterStatus, travel, incidents = null, points = null, requests = null, phone = null }) {
@@ -242,6 +252,34 @@ export class Conversation {
     this.otherBleach = false; // the caller's bleach is not the strength our amounts are for
     this.added = 0;
     this.offeredText = false; // we offered to text, and nothing was sent since
+  }
+
+  /** What every request starts with. It is the same for every caller, so Claude can keep it ready and answer sooner. */
+  #opening() {
+    return {
+      model: this.model,
+      output_config: { effort: 'low' },
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      tools: TOOLS,
+    };
+  }
+
+  /** Gets Claude ready while the caller hears the greeting, so that the first answer is not the slowest. */
+  async warmUp() {
+    try {
+      await this.client.messages.create({ ...this.#opening(), max_tokens: 0, messages: [{ role: 'user', content: 'Hello' }] });
+    } catch (err) {
+      console.error('Warm-up failed:', err.message);
+    }
+  }
+
+  /** What to say to a silent caller. It repeats an open question, so that a yes to "Are you still there?" agrees to nothing else. */
+  nudge() {
+    const say = `${STILL_THERE} ${this.readBack ? ASK_AGAIN : this.offeredText ? 'Shall I text you the details?' : MENU}`;
+    const last = this.history.at(-1);
+    if (Array.isArray(last?.content)) last.content.push({ type: 'text', text: say });
+    else if (last) last.content += ` ${say}`;
+    return say;
   }
 
   async runTool({ name, input }) {
@@ -309,7 +347,7 @@ export class Conversation {
     this.askedAgain = 0;
     if (need.injured || need.needs.includes('rescue')) this.hurt = true;
     const urgent = need.injured || need.needs.includes('rescue') ? `${REAL_HELP} ` : '';
-    this.needWords = `${urgent}This is a practice line, so nobody will be sent. Here is what I have. ${describe(need)} ${ASK}`;
+    this.needWords = `${urgent}I have this. ${describe(need)} This is practice, so nobody will be sent. ${ASK}`;
     return { ok: true, next: 'the_phone_system_reads_it_back_now', ...(!need.at && { place_not_on_our_map: true }) };
   }
 
@@ -388,6 +426,7 @@ export class Conversation {
           this.giveNumbers = true;
           continue;
         }
+        if (ABOUT_THE_SYSTEM.test(sentence)) continue;
         kept.push(sentence);
         ready += sentence.replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayMarker(marker)).replace(/\s+/g, ' ');
       }
@@ -454,11 +493,9 @@ export class Conversation {
         partial = '';
         const stream = this.client.messages.stream(
           {
-            model: this.model,
             max_tokens: 1024,
-            output_config: { effort: 'low' },
-            system: SYSTEM,
-            tools: TOOLS,
+            ...this.#opening(),
+            cache_control: { type: 'ephemeral' },
             messages: [...this.history, ...turn],
           },
           { signal },

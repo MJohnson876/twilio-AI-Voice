@@ -15,14 +15,15 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
 6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
 7. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
-8. Callers on a noisy line can press 1 for shelters, 2 for storm news, 3 to get ready or 4 to report a need.
-9. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
-10. Coordinators and first responders can ask which areas are worst hit, or how badly one place was damaged, and get a link to the [damage map](#the-damage-map) by text.
-11. If the caller agrees, Twilio texts the details to the number they called from.
+8. Speech recognition starts with Jamaica's parishes and main towns, and once the caller's parish is known it listens for that parish's communities too. A place that only sounds like one we know is checked with the caller.
+9. Callers on a noisy line can press 1 for shelters, 2 for storm news, 3 to get ready or 4 to report a need.
+10. If the line goes quiet, the hotline asks once whether the caller is there, repeating any question that is still open, then says goodbye and hangs up.
+11. Coordinators and first responders can ask which areas are worst hit, or how badly one place was damaged, and get a link to the [damage map](#the-damage-map) by text.
+12. If the caller agrees, Twilio texts the details to the number they called from.
 
 ## Safety choices
 
-- The greeting gives 119 and 110 first. If the AI fails, the caller hears those numbers rather than silence.
+- The greeting gives 119 and 110 before it asks anything. If the AI fails, the caller hears those numbers rather than silence.
 - Shelter texts are built from the data file, not written by the AI, so an address cannot be misquoted.
 - Shelters come from ODPEM's [National Emergency Shelter Listing 2026-2027](https://www.odpem.gov.jm/shelters/). The list does not say which are open, so status comes from the simulated system, and the greeting, the agent and the texts all say so.
 - Simulated coordinator numbers use 555-0100 to 555-0199, which are reserved for fiction, so they cannot reach a real person.

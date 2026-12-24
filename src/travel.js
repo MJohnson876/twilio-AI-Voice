@@ -165,7 +165,7 @@ export function createTravel({ incidents = null } = {}) {
   };
   const on = (stretches) => [...new Set(stretches.map((e) => affected.get(e)).filter(Boolean))];
 
-  return (parish, spoken) => {
+  const lookup = (parish, spoken) => {
     const place = findPlace(parish, spoken);
     const start = place && nearestJunction(place.at);
     if (!start) return { place: null, to: () => UNKNOWN };
@@ -207,6 +207,8 @@ export function createTravel({ incidents = null } = {}) {
     const { name, spelling_differs } = place;
     return { place: { name, spelling_differs }, to };
   };
+  lookup.placesIn = (parish) => Object.values(map.places[listedAs(parish)] ?? {}).map(([name]) => name);
+  return lookup;
 }
 
 const CANNOT_CHECK = 'I cannot check for road closures. Please listen to the radio.';
