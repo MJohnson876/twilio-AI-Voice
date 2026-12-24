@@ -133,7 +133,7 @@ export function answerNow(words, { now, doubt, tsunami, toldTsunami }) {
     return { now: 'tsunami', topic: 'tsunami', say: GO_HIGH, needsWay: true };
   }
   if (tsunami && CANNOT_WALK.test(words)) return { topic: 'tsunami', say: CARRIED };
-  if (tsunami && /\b(drive|driving|car|vehicle|taxi|bus)\b/.test(words) && !allClear(words)) return { topic: 'tsunami', say: BY_CAR };
+  if (tsunami && /\b(drive|driving|car|vehicle|taxi|bus)\b/.test(words) && !/\bshelters?\b/.test(words) && !allClear(words)) return { topic: 'tsunami', say: BY_CAR };
   if (now === 'earthquake_now' && STOPPED.test(words) && !NEGATIVE.test(words)) return { topic: 'earthquake_after', say: SPOKEN_ADVICE.earthquake_after };
   if (now === 'earthquake_now' && (NEGATIVE.test(words) || /\bstill\b/.test(words)) && /\b(stop|stopped|over|done|finished|shaking|a shake)\b/.test(words)) {
     return { now, topic: now, say: SPOKEN_ADVICE.earthquake_now };

@@ -1231,6 +1231,7 @@ test('a caller who reports a tsunami hears what to do, then the way, then a shel
   await collect(up.respond('a tsunami is coming, I am in Lucea'));
   assert.match(await collect(up.respond('mi reach high ground, weh fi do now')), /^Stay there/);
   assert.match(await collect(up.respond('I need a shelter')), /^The nearest shelter/);
+  assert.match(await collect(up.respond('I cannot drive, where is the closest shelter')), /^The nearest shelter/);
   assert.match(await collect(up.respond('can I drive')), /^Go on foot if you can/);
   assert.match(await collect(up.respond('mi granny cyaan walk')), /^Get away from the sea any way you can.*1 1 9, or 1 1 0/);
   const slow = talk([{ text: '[ADVICE tsunami]' }]).c;
@@ -1252,9 +1253,12 @@ test('someone hurt, or somewhere else, does not get the way in place of help', a
 });
 
 test('a shelter on high ground can be asked for before any danger, but not for a flood', async () => {
-  const c = new Conversation({ client: fakeClient([{ text: 'Hello.' }, { text: 'Hello.' }]), model: 'test', shelterStatus: async () => simulatedStatus });
+  let texted;
+  const c = new Conversation({ client: fakeClient([{ text: 'Hello.' }, { text: 'Hello.' }]), model: 'test', shelterStatus: async () => simulatedStatus, sendText: async (input) => { texted = input; return { ok: true }; } });
   assert.equal(await collect(c.respond('Which shelters in Portland are on high ground?')), 'Which community or town in Portland?');
   assert.match(await collect(c.respond('Port Antonio')), /^The nearest shelter I know of .* from Port Antonio\..*only for a tsunami/);
+  await collect(c.respond('text me that'));
+  assert.match(texted.way, /The nearest shelter I know of/);
   assert.equal(await collect(c.respond('The river is rising in Port Maria, which shelter is on high ground?')), 'Hello.');
   assert.equal(await collect(c.respond('I need water, we are 3 people in Port Antonio after the tsunami')), 'Hello.');
   assert.equal(groundAt('Kingston', 'Port Royal').safe, undefined);

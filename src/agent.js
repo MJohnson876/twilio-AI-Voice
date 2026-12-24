@@ -452,6 +452,7 @@ export class Conversation {
 
   async #highShelter(ground) {
     const shelter = shelterUp(ground, await this.shelterStatus?.());
+    if (shelter) this.shelterSaid = shelter.say;
     return `${shelter?.say ?? `I know of no open shelter on high ground near ${ground.name}.`} ${HIGH_GROUND_CAN_FLOOD}`;
   }
 
@@ -715,7 +716,7 @@ export class Conversation {
     // The shelter list does not say how high a shelter is, so the model answers that it cannot tell.
     const asksHigh = !urgent && !this.tsunami && !this.need && (wantsHighShelter(words) || (this.asksHigh && said && words.split(' ').length <= MAX_ANSWER_WORDS));
     this.asksHigh = false;
-    if (asksHigh && (ground || (this.ground && !said))) urgent = { say: await this.#highShelter(this.ground) };
+    if (asksHigh && (ground || (this.ground && !said))) urgent = { say: await this.#highShelter(this.ground), text: 'tsunami' };
     else if (asksHigh) {
       this.asksHigh = true;
       urgent = { say: said ? `Which community or town in ${said.parish}?` : 'Which parish and community?' };
@@ -737,7 +738,8 @@ export class Conversation {
       if (urgent.now === 'earthquake_now') this.doubt ??= 'earthquake';
       this.readBack = this.justOffered = this.offeredText = false;
       if (urgent.topic === 'tsunami') this.toldTsunami = true;
-      this.toText = urgent.topic ? { topic: urgent.topic } : null;
+      const text = urgent.text ?? urgent.topic;
+      this.toText = text ? { topic: text } : null;
       this.history.push(...turn);
       if (urgent.topic) {
         // Recorded as advice looked up, because the model took back what it seemed to have made up.
