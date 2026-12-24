@@ -8,10 +8,12 @@
   "scripts": {
     "start": "node src/index.js",
     "chat": "node src/chat.js",
+    "map": "node src/map.js",
     "test": "node --test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "leaflet": "^1.9.4",
     "twilio": "^6.4.1",
     "ws": "^8.23.4"
   }

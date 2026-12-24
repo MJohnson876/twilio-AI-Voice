@@ -1,4 +1,5 @@
 import { advice, findShelters, PARISHES } from './data.js';
+import { damageReport } from './damage.js';
 import { roadNews } from './travel.js';
 
 export const GREETING =
@@ -60,6 +61,7 @@ Safety rules, which come before everything else:
 - Only give preparation advice returned by get_advice.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
 - If is_drill is true, first say whether real_storms_now has any real storm near Jamaica. Then say "for this drill" before the details of the storm being replayed. A real storm always matters more than the drill. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
+- If the caller, such as a coordinator or a first responder, asks which areas are worst hit or how badly a place was damaged, call get_damage_report. Then write [DAMAGE] as a sentence of its own. The phone system replaces it with the report. Never write damage figures or name damaged places yourself. If it found something, offer to text the before and after map. It covers Hurricane Melissa in 2025 only, so never use it for a newer storm, to say that a place is unharmed, or to tell someone their home is safe.
 - You cannot call or contact anyone for the caller, so never offer to.
 - Do not give medical advice beyond calling 1 1 0 or going to a clinic.
 
@@ -91,6 +93,11 @@ export const TOOLS = [
     input_schema: { type: 'object', properties: { road: { type: 'string', description: 'Just the name, such as Mandela Highway' }, parish: { type: 'string', enum: PARISHES } } },
   },
   {
+    name: 'get_damage_report',
+    description: 'How badly a community was damaged by Hurricane Melissa in 2025, or the worst hit communities in a parish or overall, judged from satellite and aerial pictures.',
+    input_schema: { type: 'object', properties: { parish: { type: 'string', enum: PARISHES }, community: { type: 'string', description: 'Only if the caller asks about one place.' } } },
+  },
+  {
     name: 'get_storm_status',
     description: 'Storms active in the Atlantic and Caribbean right now: strength, movement and distance from the parish, or from the nearest parish if none is given.',
     input_schema: { type: 'object', properties: { parish: { type: 'string', enum: PARISHES } } },
@@ -102,11 +109,11 @@ export const TOOLS = [
   },
   {
     name: 'text_details',
-    description: "Text details to the caller's own phone, only after they agree. For shelters, pass the ids from find_shelters. One text holds up to three shelters you have named, so never offer a full list.",
+    description: "Text details to the caller's own phone, only after they agree. For shelters, pass the ids from find_shelters. One text holds up to three shelters you have named, so never offer a full list. Use damage_map for the last damage report, with a link to its map.",
     input_schema: {
       type: 'object',
       properties: {
-        topic: { type: 'string', enum: ['shelters', ...TOPICS] },
+        topic: { type: 'string', enum: ['shelters', 'damage_map', ...TOPICS] },
         shelter_ids: { type: 'array', items: { type: 'string' } },
       },
       required: ['topic'],
@@ -116,6 +123,7 @@ export const TOOLS = [
 
 const MAX_ROUNDS = 4;
 
+const DAMAGE = '[DAMAGE]';
 const RADIO = 'Check the radio before you leave, and avoid flood water.';
 const NO_ROAD_NEWS = 'I cannot check for road closures, so check the radio before you leave, and avoid flood water.';
 
@@ -146,6 +154,12 @@ export class Conversation {
       return result;
     }
     if (name === 'get_road_news') return roadNews(this.incidents, input);
+    if (name === 'get_damage_report') {
+      this.lastReport = damageReport(input);
+      const { say, page, ...rest } = this.lastReport;
+      this.markers.set(DAMAGE, say);
+      return { ...rest, say: DAMAGE };
+    }
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') {
       const tips = advice[input.topic] ?? [];
@@ -155,7 +169,7 @@ export class Conversation {
       if (!this.#agreedToText()) return { ok: false, reason: 'ask_first' };
       const { parish, community, startingPoint } = this.lastSearch ?? {};
       const from = community && this.travel?.(parish, startingPoint || community);
-      const sent = await this.sendText(input, from?.place ? from.to : undefined);
+      const sent = await this.sendText({ ...input, report: this.lastReport }, from?.place ? from.to : undefined);
       if (sent.ok) this.offeredText = false;
       return sent;
     }
@@ -186,7 +200,7 @@ export class Conversation {
       console.error('Unknown marker:', marker);
       return '';
     }
-    if (this.reminded) return say;
+    if (this.reminded || marker === DAMAGE) return say; // the reminder is about roads
     this.reminded = true;
     return `${say} ${this.incidents ? RADIO : NO_ROAD_NEWS}`;
   }

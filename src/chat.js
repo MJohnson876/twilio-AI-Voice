@@ -16,7 +16,7 @@ const shelterStatus = createShelterStatus({ stormStatus, demoEvent });
 const conversation = new Conversation({
   client: new Anthropic(),
   model,
-  sendText: createTexter({ to: '+18765550100', send, shelterStatus }),
+  sendText: createTexter({ to: '+18765550100', send, shelterStatus, mapUrl: 'http://localhost:3000/damage/' }),
   stormStatus,
   shelterStatus,
   travel: createTravel({ incidents }),

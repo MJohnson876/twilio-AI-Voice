@@ -6,6 +6,7 @@ import twilio from 'twilio';
 import WebSocket from 'ws';
 import { Conversation, FALLBACK } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData } from '../src/data.js';
+import { damageData, damageReport } from '../src/damage.js';
 import { createHotline } from '../src/server.js';
 import { buildText, createTexter } from '../src/sms.js';
 import { createShelterStatus, simulatedStatus } from '../src/status.js';
@@ -489,4 +490,51 @@ test('asked if the way is safe, we never say yes', () => {
   assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say_roads, 'I cannot say that the way is safe. High Street in Black River is slow because of fallen trees.');
   assert.match(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say_roads, /cannot say that the way is safe.*does not mean it is clear/);
   assert.match(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4', createTravel()).say_roads, /cannot check for road closures/);
+});
+
+test('damage is ranked by badly damaged buildings, and an unseen place is never called unharmed', () => {
+  const counts = damageData.areas.map((a) => a.severe);
+  assert.deepEqual(counts, [...counts].sort((a, b) => b - a));
+  for (const a of damageData.areas) assert.ok(a.severe <= a.damaged && a.damaged <= a.checked, a.name);
+
+  const blackRiver = damageReport({ community: 'black river' });
+  assert.equal(blackRiver.page, 'st-elizabeth-black-river');
+  assert.match(blackRiver.say, /495 of the 826 buildings checked looked badly damaged after Hurricane Melissa in October 2025.*not an inspection/);
+  assert.match(damageReport().say, /Savanna-la-Mar in Westmoreland/);
+  assert.match(damageReport({ parish: 'St. Elizabeth' }).say, /Crawford.*Black River/);
+  for (const unseen of [{ community: 'Portmore' }, { parish: 'Kingston' }, { parish: 'Hanover' }]) {
+    const { found, say } = damageReport(unseen);
+    assert.ok(!found && say.includes('does not mean it had no damage'), say);
+  }
+  assert.match(damageReport({ parish: 'St. James', community: 'Cambridge' }).say, /none of the 148 .*Cloud hid more than half/);
+});
+
+test('a coordinator hears the damage report from our records, then gets the map by text', async () => {
+  const body = [];
+  const { c, client } = talk(
+    [
+      { tool: 'get_damage_report', input: { community: 'Black River' } },
+      { text: '[DAMAGE]. Shall I text you the map?' },
+      { tool: 'text_details', input: { topic: 'damage_map' } },
+      { text: 'Sent.' },
+    ],
+    createTexter({ to: '+18765550100', send: async (m) => body.push(m.body), mapUrl: `https://${host}/damage/` }),
+  );
+  const heard = await collect(c.respond('How bad is Black River?'));
+  assert.equal(heard, `${damageReport({ community: 'Black River' }).say} Shall I text you the map?`);
+  assert.ok(!JSON.stringify(client.requests[1].messages).includes('495'));
+  await collect(c.respond('Yes please'));
+  assert.ok(body[0].includes(`https://${host}/damage/#st-elizabeth-black-river`) && body[0].includes('not a new storm'), body[0]);
+  assert.equal(buildText({ topic: 'damage_map' }, { mapUrl: 'https://x/' }), null);
+});
+
+test('the damage map is served, and nothing outside it', async () => {
+  const get = (path) => fetch(`http://localhost:${port}${path}`);
+  const page = await get('/damage/');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Hurricane Melissa/);
+  assert.equal((await get('/damage')).url, `http://localhost:${port}/damage/`);
+  assert.equal((await (await get('/damage/damage.json')).json()).areas.length, damageData.areas.length);
+  for (const path of ['leaflet/leaflet.js', 'map.js', 'buildings.json', `closeups/${damageData.areas[0].closeup.file}`]) assert.equal((await get(`/damage/${path}`)).status, 200, path);
+  for (const path of ['../package.json', '%2e%2e/package.json', '..%2f.env', 'shelters.json']) assert.equal((await get(`/damage/${path}`)).status, 404, path);
 });

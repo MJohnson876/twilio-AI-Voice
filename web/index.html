@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hurricane Melissa damage map</title>
+<meta name="claude:search" content="Interactive before-and-after satellite map of western Jamaica after Hurricane Melissa, October 2025. Drag the divider to compare, pick a community from the ranked list, and open an aerial close-up with badly damaged buildings marked. Also called a disaster damage map or swipe map.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<main>
+  <section id="side">
+    <div id="overview">
+      <header>
+        <h1>Where Hurricane Melissa hit hardest</h1>
+        <p>Buildings in western Jamaica that look badly damaged from the air, by community, days after the storm of October 28, 2025.</p>
+        <p id="total"><strong id="severe">&nbsp;</strong> <span id="of">Loading the damage records</span></p>
+      </header>
+      <div id="tools">
+        <label for="find">Find a community</label>
+        <input id="find" type="search" autocomplete="off" placeholder="Such as Black River">
+        <fieldset>
+          <legend>Rank by</legend>
+          <label><input type="radio" name="rank" id="by-number" value="number" checked> Number</label>
+          <label><input type="radio" name="rank" id="by-share" value="share"> Share</label>
+        </fieldset>
+      </div>
+      <ol id="list"></ol>
+      <p id="none" hidden>No checked community has that name. That does not mean it had no damage.</p>
+      <footer>
+        <h2>Before you rely on this</h2>
+        <p>This is a hackathon demonstration, not an official service. The pictures and figures are real, from 2025. They do not show any newer storm.</p>
+        <p>A computer judged each building from above, so some are wrong and damage inside cannot be seen. Badly damaged means at least half of the building's outline looks damaged. In one of the four areas surveyed, its makers estimate that 91% of the buildings it marked as damaged at all really were, and that it missed about a quarter of the damaged ones.</p>
+        <p id="hidden"></p>
+        <p>Only parts of Westmoreland, St. Elizabeth and St. James were checked, with a small part of Hanover and Trelawny. Nowhere else was, so a place without a circle may still be badly hit.</p>
+        <h2>Sources</h2>
+        <p>Building damage: <a href="https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica">Microsoft AI for Good Lab</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>, grouped by community here. Map pictures: contains modified <a href="https://registry.opendata.aws/sentinel-2-l2a-cogs/">Copernicus Sentinel data</a> 2025. Close-ups: cropped from <a href="https://registry.opendata.aws/noaa-eri/">NOAA emergency response imagery</a>. Place names: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+      </footer>
+    </div>
+    <article id="detail" hidden>
+      <button id="back" type="button">All communities</button>
+      <h2 id="name" tabindex="-1"></h2>
+      <p id="where"></p>
+      <p id="count"><strong></strong> <span></span></p>
+      <p id="notes"></p>
+      <button id="open" type="button"><img id="thumb" alt=""><span>Enlarge the aerial picture</span></button>
+      <p id="no-picture">There is no aerial close-up of this community here.</p>
+      <h3>Worst-hit spot</h3>
+      <p id="spot"></p>
+      <p id="go"><a id="directions" target="_blank" rel="noopener">Directions in Google Maps</a> Check that the road is open first.</p>
+    </article>
+  </section>
+  <section id="picture" aria-label="Before and after map">
+    <div id="map"></div>
+    <div id="divider" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span></span></div>
+    <p id="before">Before <small>Jul to Oct 2025</small></p>
+    <p id="after">After <small>Nov 2025</small></p>
+  </section>
+</main>
+<dialog id="closeup" aria-labelledby="closeup-name">
+  <div>
+    <h2 id="closeup-name"></h2>
+    <label><input type="checkbox" id="marks" checked> Mark badly damaged buildings</label>
+    <button id="close" type="button">Close</button>
+  </div>
+  <figure><img id="full" alt=""><svg id="rings" preserveAspectRatio="none" aria-hidden="true"></svg></figure>
+  <p id="caption"></p>
+</dialog>
+<script src="leaflet/leaflet.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

@@ -5,5 +5,6 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY src ./src
 COPY data ./data
+COPY web ./web
 USER node
 CMD ["node", "src/index.js"]

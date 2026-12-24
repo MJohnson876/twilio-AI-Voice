@@ -30,7 +30,7 @@ function shelterLines(s, statusOf, travelTo) {
   return [place, STATUS[status.status](status), `Coordinator: ${status.coordinator_phone}`, ...travel];
 }
 
-export function buildText({ topic, shelter_ids: ids = [] }, { data = shelterData, statusOf, travelTo } = {}) {
+export function buildText({ topic, shelter_ids: ids = [], report }, { data = shelterData, statusOf, travelTo, mapUrl } = {}) {
   const lines = [];
   if (topic === 'shelters') {
     const found = data.shelters.filter((s) => ids.includes(s.id)).slice(0, 3);
@@ -43,17 +43,19 @@ export function buildText({ topic, shelter_ids: ids = [] }, { data = shelterData
   } else if (['before', 'during', 'after', 'kit'].includes(topic)) {
     lines.push(topic === 'kit' ? 'Hurricane kit:' : `Hurricane advice (${topic}):`);
     lines.push(...advice[topic].map((a) => `- ${a}`));
+  } else if (topic === 'damage_map' && report?.found && mapUrl) {
+    lines.push(report.say, `Before and after map: ${mapUrl}${report.page && `#${report.page}`}`, 'Hackathon demo. Pictures are from 2025, not a new storm. Check that roads are open before you travel.');
   } else return null;
   lines.push('Emergency: 119 police, 110 fire/ambulance.');
   return lines.join('\n');
 }
 
-export function createTexter({ to, send, shelterStatus }) {
+export function createTexter({ to, send, shelterStatus, mapUrl }) {
   let sent = 0;
   return async (input, travelTo) => {
     if (!E164.test(to ?? '')) return { ok: false, reason: 'caller_number_hidden' };
     if (sent >= MAX_TEXTS_PER_CALL) return { ok: false, reason: 'limit_reached' };
-    const body = buildText(input, { statusOf: await shelterStatus?.(), travelTo });
+    const body = buildText(input, { statusOf: await shelterStatus?.(), travelTo, mapUrl });
     if (!body) return { ok: false, reason: 'nothing_to_send' };
     sent += 1;
     try {

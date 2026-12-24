@@ -10,14 +10,15 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 1. Someone calls the Twilio number, and Twilio asks this server for instructions at `/voice`.
 2. The server connects the call to **Twilio Conversation Relay**, Twilio's AI voice service. It turns the caller's speech into text and speaks the replies in an AI voice.
-3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using five tools: `find_shelters`, `get_road_news`, `get_storm_status`, `get_advice` and `text_details`.
+3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using six tools: `find_shelters`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_advice` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
 6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
 7. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
 8. Callers on a noisy line can press 1 for shelters, 2 for storm news or 3 to get ready.
 9. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
-10. If the caller agrees, Twilio texts the details to the number they called from.
+10. Coordinators and first responders can ask which areas are worst hit, or how badly one place was damaged, and get a link to the [damage map](#the-damage-map) by text.
+11. If the caller agrees, Twilio texts the details to the number they called from.
 
 ## Safety choices
 
@@ -33,6 +34,19 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 - Calls end after ten minutes, because the number is public.
 - Requests that are not signed by Twilio are refused.
 - At most three texts per call, only to the caller's own number, and only after their own words ask for one or accept the offer.
+
+## The damage map
+
+`/damage/` shows western Jamaica before and after Hurricane Melissa, to help coordinators and first responders see where to go first. Drag the divider to compare the pictures, pick a community from the ranked list, and open an aerial close-up of its worst-hit spot with the badly damaged buildings marked. To see it on your own computer, run `npm install` and `npm run map`; it needs no accounts or keys.
+
+- **The pictures and damage figures are real**, from October and November 2025. They are not part of the simulated drill, and say nothing about a newer storm.
+- The ranking counts buildings that Microsoft's AI for Good Lab judged from the air. "Badly damaged" is our cut-off: at least half of the building's outline looks damaged. It is an estimate, not an inspection.
+- 150,304 buildings were checked, and cloud hid 81,125 more. Only parts of Westmoreland, St. Elizabeth and St. James were covered, so the page and the agent never call an unseen place undamaged.
+- Damage sentences are worded by the server from the records, so the AI cannot misquote a figure.
+- The before-and-after pictures show about 10 metres of ground per dot, enough to see hillsides stripped of leaves but not single roofs. The close-ups are far sharper, but only show the time after the storm, because we found no equally sharp earlier picture that is free to reuse.
+- The page loads no maps service, so it keeps working if one is down.
+
+For another storm, change the settings at the top of `scripts/import_damage.py` and `scripts/import_pictures.py` and run them. It depends on someone publishing a damage assessment: the pictures used here were taken 1 to 5 days after landfall.
 
 ## Try it by typing
 
@@ -88,4 +102,4 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 
 ## License
 
-MIT for the code. `data/map.json` is made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+MIT for the code. The damage map uses open data under its own terms: building damage from [Microsoft AI for Good Lab](https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica) (CC BY 4.0), regrouped here by community; modified Copernicus Sentinel data 2025 in `web/tiles`; and cropped [NOAA emergency response imagery](https://registry.opendata.aws/noaa-eri/) in `web/closeups`, which NOAA does not endorse. [Leaflet](https://leafletjs.com) is BSD-2-Clause. `data/map.json` and the place names in `data/damage.json` are made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

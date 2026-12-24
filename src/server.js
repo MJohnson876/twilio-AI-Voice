@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, ONE_MOMENT, STILL_THERE } from './agent.js';
 import { PARISHES } from './data.js';
 import { createTexter } from './sms.js';
+import { serveMap } from './web.js';
 
 const MAX_BODY = 64 * 1024;
 const MAX_CALL_MS = 10 * 60 * 1000; // the number is public, so one call cannot run up the bill
@@ -42,6 +43,7 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
     const reply = (status, type, body) => res.writeHead(status, { 'Content-Type': type }).end(body);
     try {
       if (req.method === 'GET' && req.url === '/health') return reply(200, 'text/plain', 'ok');
+      if (await serveMap(req, res)) return undefined;
       if (req.method !== 'POST' || !['/voice', '/ended'].includes(req.url)) return reply(404, 'text/plain', 'Not found');
       const params = await readForm(req);
       if (!signed(req, `https://${host}${req.url}`, params)) return reply(403, 'text/plain', 'Bad signature');
@@ -68,12 +70,12 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, mapUrl: `https://${host}/damage/`, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }) {
+function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
@@ -136,7 +138,7 @@ function handleCall(ws, { client, model, send, stormStatus, shelterStatus, trave
       conversation = new Conversation({
         client,
         model,
-        sendText: createTexter({ to: msg.from, send, shelterStatus }),
+        sendText: createTexter({ to: msg.from, send, shelterStatus, mapUrl }),
         stormStatus,
         shelterStatus,
         travel,
