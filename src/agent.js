@@ -1,4 +1,4 @@
-import { advice, findShelters, PARISHES } from './data.js';
+import { advice, drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
@@ -234,7 +234,7 @@ export class Conversation {
     if (name === 'text_details') {
       if (!this.#agreedToText()) return { ok: false, reason: 'ask_first' };
       const { parish, community, startingPoint } = this.lastSearch ?? {};
-      const from = community && this.travel?.(parish, startingPoint || community);
+      const from = community && drivesFrom(this.travel, parish, startingPoint, community);
       const sent = await this.sendText({ ...input, report: this.lastReport }, from?.place ? from.to : undefined);
       if (sent.ok) this.offeredText = false;
       return sent;

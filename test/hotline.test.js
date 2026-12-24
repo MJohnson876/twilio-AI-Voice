@@ -681,3 +681,12 @@ test('the board and typing page need the access code', async (t) => {
   for (let i = 0; i < 30; i += 1) await post('/api/login', { code: 'wrong' });
   assert.equal((await post('/api/login', { code })).status, 429);
 });
+
+test('a landmark that is not on the map falls back to the community', () => {
+  const options = { startingPoint: 'the Baptist church', statusOf: (s) => simulatedStatus(s), travel: demoTravel };
+  const { shelters, starting_point: start } = findShelters('St. Elizabeth', 'Black River', options);
+  assert.equal(start.name, 'Black River');
+  assert.match(shelters[0].travel.say, /drive from Black River\. High Street .* fallen trees/);
+  const lost = findShelters('St. Elizabeth', 'Zzyzx', options);
+  assert.ok(lost.starting_point.not_on_our_map);
+});
