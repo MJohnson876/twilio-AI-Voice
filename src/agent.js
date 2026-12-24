@@ -591,7 +591,7 @@ export class Conversation {
         partial = '';
         if (message.stop_reason !== 'tool_use') {
           done = spoke;
-          this.justOffered = TEXT_OFFER.test(partial.replace(/\[[^\]]*\]/g, ''));
+          this.justOffered = TEXT_OFFER.test(kept.join('').replace(/\[[^\]]*\]/g, ''));
           break;
         }
         const calls = message.content.filter((b) => b.type === 'tool_use');
