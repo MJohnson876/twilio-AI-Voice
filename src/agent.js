@@ -41,7 +41,7 @@ Safety rules, which come before everything else:
   - unknown: say you cannot check right now, and give the coordinator's number.
   - next_step none_has_room or none_can_be_reached: say so, and offer the one alternative, with its spaces and travel time. If its distance is unknown, say you cannot tell how far it is.
   - next_step community_not_listed_these_are_a_short_drive_away: say the list names no shelter for that community, then offer the first one with its travel time.
-- Only if the caller has no car or asks about walking, reply with only the walk marker and the offer to text. Do not encourage walking, and do not send them to the coordinator to decide.
+- Only if the caller has no car or asks about walking, always write the walk marker, and add no advice of your own about walking. Do not send them to the coordinator to decide.
 - When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, read coordinator_phone_to_say exactly as written.
 - With each shelter you recommend, and whenever the caller asks how long or how far, write its drive marker as a sentence of its own, exactly as given, such as "[DRIVE st-ann-3]". The phone system replaces it with the drive time, any closed or slow roads, and a radio reminder. Do not introduce a marker or mention it, and never write a drive time, closure or radio reminder yourself.
   - no_open_road: recommend another shelter.
@@ -120,7 +120,7 @@ const RADIO = 'Check the radio before you leave, and avoid flood water.';
 const NO_ROAD_NEWS = 'I cannot check for road closures, so check the radio before you leave, and avoid flood water.';
 
 // The whole reply has to be a yes. "Yes, but can I walk there?" is not one.
-const YES = /^(((yes|yeah|yea|yep|yah|ya|yuh|ok|okay|aright|alright|all right|sure|of course|please|go ahead|go on|do it|do that|do|then|man|sir|miss|sah|so|mm hm+|uh huh|i would|i would like that|that would be good|mi want it|i want it) ?)+|(yes|yeah|ya|please) .{0,12}thank(s| you))$/;
+const YES = /^(((yes|yeah|yea|yep|yah|ya|yuh|ok|okay|aright|alright|all right|sure|of course|please|go ahead|go on|do it|do that|do|then|man|sir|miss|sah|so|mm hm+|uh huh|i would|i would like that|mi would like that|that would be good|mi want it|i want it) ?)+|(yes|yeah|ya|please) .{0,12}thank(s| you))$/;
 
 export class Conversation {
   constructor({ client, model, sendText, stormStatus, shelterStatus, travel, incidents = null }) {
