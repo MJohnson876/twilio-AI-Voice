@@ -39,7 +39,8 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 A caller can say what their household needs, such as water, medicine, power for medical equipment or a ride to a shelter. The agent asks where they are, how many people there are, and whether anyone is hurt or vulnerable. The request then appears on `/board/`, beside a map, where a team can take it, mark it done or put it back.
 
-- **The server adds a request only after it has read the details back and heard a clear yes.** The AI cannot add one, or say that it has.
+- **The server adds a request only after it has read the details back and heard a clear yes.** The AI cannot add one. If it says that it has when it has not, that sentence is removed before it is spoken.
+- Once someone is hurt, every reply gives 119 and 110, and sentences hinting that help is coming are removed.
 - Callers are told before and after that this is practice, that nobody will be sent, and to call 119 or 110 for real help.
 - Fixed rules set the order, not the AI. Urgent: someone is hurt, or needs rescue, medical care or power for medical equipment. High: medicine, or someone vulnerable needs water, food or a ride. The longest waiting comes first in each group.
 - Once a team takes a request, no other team can take it.

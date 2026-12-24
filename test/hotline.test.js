@@ -334,6 +334,8 @@ test('shelter texts give status and coordinator, marked as a demo', () => {
   const body = buildText({ topic: 'shelters', shelter_ids: ['st-catherine-81'] }, { statusOf: simulatedStatus });
   assert.match(body, /^DEMO: .*not real/);
   assert.match(body, /OPEN, 115 of 200 spaces left\nCoordinator: 876-555-01\d\d extension 81/);
+  const both = buildText({ topic: 'shelters', shelter_ids: ['st-catherine-80', 'st-catherine-81'] }, { statusOf: simulatedStatus });
+  assert.ok(both.indexOf('OPEN') < both.indexOf('FULL') && both.includes('FULL'), 'the open one comes first');
 });
 
 const demoTravel = createTravel({ incidents: simulatedIncidents });

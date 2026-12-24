@@ -42,7 +42,8 @@ function shelterLines(s, statusOf, travelTo) {
 export function buildText({ topic, shelter_ids: ids = [], report }, { data = shelterData, statusOf, travelTo, mapUrl } = {}) {
   const lines = [];
   if (topic === 'shelters') {
-    const found = data.shelters.filter((s) => ids.includes(s.id)).slice(0, 3);
+    const isOpen = (s) => statusOf?.(s).status === 'open';
+    const found = data.shelters.filter((s) => ids.includes(s.id)).slice(0, 3).sort((a, b) => isOpen(b) - isOpen(a));
     if (!found.length) return null;
     if (data.sample) lines.push('TEST ONLY - not real shelters.');
     if (statusOf?.(found[0]).simulated) lines.push('DEMO: shelter status and coordinator numbers are not real.');
