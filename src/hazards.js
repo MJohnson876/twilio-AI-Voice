@@ -7,6 +7,8 @@ export const GO_HIGH = `Go to high ground now, or as far inland as you can, on f
 export const WHERE_ARE_YOU = 'If you can stay on the line, tell me your parish and community, and I will tell you which way to go.';
 export const CANNOT_WARN = 'I cannot check tsunami warnings, so do not wait for one.';
 
+const CANNOT_WALK = /(\b(cannot|cyaan|cant|unable to)|n't) (even )?(walk|run|climb|move)\b|\bwheel ?chair\b|\bbed ?ridden\b/;
+const CARRIED = 'Get away from the sea any way you can, by car if you have one, and ask the people near you to help. Do not drive through water. If you cannot leave, call 1 1 9, or 1 1 0 for fire or ambulance, now.';
 const BY_CAR = 'Go on foot if you can. If you cannot walk that far, get away from the sea any way you can, and do not drive through water. Go now, and do not wait.';
 export const STAY_THERE = 'Stay there until officials say it is safe.';
 const NOW_ON_FOOT = 'Go to high ground now, on foot if you can.';
@@ -36,6 +38,9 @@ export const WEAK_OR_STRONG_BLEACH = 'I only have amounts for 3 to 5 percent ble
 
 export const NO_SHELTER_YET = 'Get to high ground and stay there. When officials say it is safe, tell me, and I will help you find a shelter.';
 export const HIGH_GROUND_FIRST = 'Get to high ground first, and keep away from the sea all the way.';
+/** Asks for a shelter on high ground, though not in a flood, where our heights mean nothing. */
+export const wantsHighShelter = (words) => /\bshelters?\b/.test(words) && /\b(high|higher) (ground|place|land)\b/.test(words) && !/\b(flood\w*|river|rain|rising|storm|hurricane|live|lives)\b/.test(words);
+
 export const AWAY_FROM_THE_SEA = 'Go only if you can stay away from the sea all the way.';
 export const HIGH_GROUND_CAN_FLOOD = 'This is only for a tsunami. High ground can still flood or slide in heavy rain.';
 
@@ -75,7 +80,7 @@ export const onlyAsking = (words) => /\b(if|when|prepare|ready|plan|learn|about 
 
 /** "Tsunami! We are in Hope Bay." It counts as one happening once the caller has named a place. */
 export const namesTsunami = (words) => TSUNAMI.test(words) && !NOT_NOW.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !onlyAsking(words)
-  && !/\b(ever|safe|safety|advice|high|drill)\b/.test(words);
+  && !/\b(ever|safe|safety|advice|high|drill|after|since|past|over)\b/.test(words);
 
 /** A tsunami and an earthquake in one call, and not a question about getting ready. */
 export const mayBringTsunami = (words, doubt) => TSUNAMI.test(words) && (doubt === 'earthquake' || QUAKE.test(words)) && !NO_WARNING.test(words) && !onlyAsking(words);
@@ -127,6 +132,7 @@ export function answerNow(words, { now, doubt, tsunami, toldTsunami }) {
   if (toldTsunami && !tsunami && /\b(it|wave|one) (is |a |just )*(coming|come|here|happening)\b|\b(right now|happening now|coming now)\b/.test(words) && !NOT_NOW.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !/\b(storm|hurricane|rain)\b/.test(words)) {
     return { now: 'tsunami', topic: 'tsunami', say: GO_HIGH, needsWay: true };
   }
+  if (tsunami && CANNOT_WALK.test(words)) return { topic: 'tsunami', say: CARRIED };
   if (tsunami && /\b(drive|driving|car|vehicle|taxi|bus)\b/.test(words) && !allClear(words)) return { topic: 'tsunami', say: BY_CAR };
   if (now === 'earthquake_now' && STOPPED.test(words) && !NEGATIVE.test(words)) return { topic: 'earthquake_after', say: SPOKEN_ADVICE.earthquake_after };
   if (now === 'earthquake_now' && (NEGATIVE.test(words) || /\bstill\b/.test(words)) && /\b(stop|stopped|over|done|finished|shaking|a shake)\b/.test(words)) {

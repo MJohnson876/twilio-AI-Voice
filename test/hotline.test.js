@@ -1063,7 +1063,7 @@ test('what the model got wrong after an earthquake is said by the code', async (
   const { c } = talk([{ text: 'Which town is near you?' }]);
   const said = await collect(c.respond('My house in Port Royal cracked in the earthquake. Is the shelter safe?'));
   assert.match(said, /^Get everyone out of a cracked building.*cannot tell whether a shelter building was checked.* Which town is near you\?$/);
-  assert.match(await collect(c.respond('which shelter is on high ground')), /^Go to high ground now.*tell me your parish and community/);
+  assert.match(await collect(c.respond('which shelter is on high ground')), /^Go to high ground now.*Port Royal is nearly surrounded by the sea/);
   assert.ok(alternates(c.history));
 });
 
@@ -1232,6 +1232,7 @@ test('a caller who reports a tsunami hears what to do, then the way, then a shel
   assert.match(await collect(up.respond('mi reach high ground, weh fi do now')), /^Stay there/);
   assert.match(await collect(up.respond('I need a shelter')), /^The nearest shelter/);
   assert.match(await collect(up.respond('can I drive')), /^Go on foot if you can/);
+  assert.match(await collect(up.respond('mi granny cyaan walk')), /^Get away from the sea any way you can.*1 1 9, or 1 1 0/);
   const slow = talk([{ text: '[ADVICE tsunami]' }]).c;
   await collect(slow.respond('tsunami'));
   assert.match(await collect(slow.respond('yes it is coming now')), /^Go to high ground now/);
@@ -1248,6 +1249,15 @@ test('someone hurt, or somewhere else, does not get the way in place of help', a
   await collect(other.respond('a tsunami is coming, I am in Negril'));
   await collect(other.respond('my mother is in Port Antonio'));
   assert.equal(other.ground.name, 'Negril');
+});
+
+test('a shelter on high ground can be asked for before any danger, but not for a flood', async () => {
+  const c = new Conversation({ client: fakeClient([{ text: 'Hello.' }, { text: 'Hello.' }]), model: 'test', shelterStatus: async () => simulatedStatus });
+  assert.equal(await collect(c.respond('Which shelters in Portland are on high ground?')), 'Which community or town in Portland?');
+  assert.match(await collect(c.respond('Port Antonio')), /^The nearest shelter I know of .* from Port Antonio\..*only for a tsunami/);
+  assert.equal(await collect(c.respond('The river is rising in Port Maria, which shelter is on high ground?')), 'Hello.');
+  assert.equal(await collect(c.respond('I need water, we are 3 people in Port Antonio after the tsunami')), 'Hello.');
+  assert.equal(groundAt('Kingston', 'Port Royal').safe, undefined);
 });
 
 test('how high a place is can be asked before any danger', async () => {

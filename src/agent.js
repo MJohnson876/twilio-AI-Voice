@@ -2,7 +2,7 @@ import { drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
 import {
   allClear, alreadyShook, answerNow, AWAY_FROM_THE_SEA, cannotGetThrough, CANNOT_WARN, doubtIn, GO_HIGH, goHighFrom, HIGH_GROUND_CAN_FLOOD, HIGH_GROUND_FIRST, leadTo, mayBringTsunami, namesTsunami,
-  NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SOMEONE_HURT, SPOKEN_ADVICE, STAY_THERE, topicIn, WEAK_OR_STRONG_BLEACH, WHERE_ARE_YOU,
+  NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SOMEONE_HURT, SPOKEN_ADVICE, STAY_THERE, topicIn, wantsHighShelter, WEAK_OR_STRONG_BLEACH, WHERE_ARE_YOU,
 } from './hazards.js';
 import { aboutPlace, groundAt, placeIn, shelterUp, wayUp } from './heights.js';
 import { helpPoints } from './helppoints.js';
@@ -305,6 +305,9 @@ export class Conversation {
     this.tsunami = false; // they were told to go to high ground
     this.parish = null; // the last one they named
     this.ground = null; // the ground where they said they are
+    this.upThere = false; // they say they are on high ground
+    this.asksHigh = false; // we asked where, for a shelter on high ground
+    this.shelterSaid = null; // what they heard about a shelter near it
     this.toldWay = null; // the place we have told them the way from
     this.planning = false; // they only asked how to get ready for a tsunami
     this.askedWhere = false; // the last thing we asked, while a wave may be coming
@@ -424,7 +427,7 @@ export class Conversation {
       if (!this.#agreedToText()) return { ok: false, reason: this.texted.has(wanted) ? 'already_sent' : 'ask_first' };
       const { parish, community, startingPoint } = this.lastSearch ?? {};
       const from = community && drivesFrom(this.travel, parish, startingPoint, community);
-      const sent = await this.sendText({ ...input, report: this.lastReport, doubt: this.doubt, way: this.ground && wayUp(this.ground) }, from?.place ? from.to : undefined);
+      const sent = await this.sendText({ ...input, report: this.lastReport, doubt: this.doubt, way: this.ground && [wayUp(this.ground), this.shelterSaid].filter(Boolean).join('\n') }, from?.place ? from.to : undefined);
       if (sent.ok) {
         this.offeredText = false;
         this.texted.add(wanted);
@@ -442,10 +445,14 @@ export class Conversation {
     const known = ground ?? (names.some(Boolean) ? null : this.ground);
     if (this.tsunami) this.markers.set(HIGH_GROUND, await this.#wayNow(known, wantsShelter, names.find(Boolean)));
     else if (known) {
-      const shelter = wantsShelter ? shelterUp(known, await this.shelterStatus?.())?.say ?? `I know of no open shelter on high ground near ${known.name}.` : '';
-      this.markers.set(HIGH_GROUND, `${shelter || aboutPlace(known)} ${HIGH_GROUND_CAN_FLOOD}`);
+      this.markers.set(HIGH_GROUND, wantsShelter ? await this.#highShelter(known) : `${aboutPlace(known)} ${HIGH_GROUND_CAN_FLOOD}`);
     }
     else this.markers.set(HIGH_GROUND, names.some(Boolean) ? `I do not have ${names.find(Boolean)} on my map. Which town is it near?` : 'Which community or town is it?');
+  }
+
+  async #highShelter(ground) {
+    const shelter = shelterUp(ground, await this.shelterStatus?.());
+    return `${shelter?.say ?? `I know of no open shelter on high ground near ${ground.name}.`} ${HIGH_GROUND_CAN_FLOOD}`;
   }
 
   /** What to say to someone who has been told to go to high ground: the way, then a shelter if they want one. */
@@ -455,9 +462,10 @@ export class Conversation {
     const heardWay = this.toldWay === ground.name;
     this.toldWay = ground.name;
     const shelter = wantsShelter && shelterUp(ground, await this.shelterStatus?.());
+    if (shelter) this.shelterSaid = shelter.say;
     // They have just heard the rest of the advice, and every second counts.
     if (!wantsShelter) return `${leadTo(wayUp(ground), ground.safe)} ${STAY_THERE} If you need a shelter too, ask me.`;
-    const about = shelter ? `${shelter.say} ${ground.safe ? AWAY_FROM_THE_SEA : HIGH_GROUND_FIRST}` : `I know of no open shelter on high ground near ${ground.name}. ${NO_SHELTER_YET}`;
+    const about = shelter ? `${shelter.say} ${ground.safe || this.upThere ? AWAY_FROM_THE_SEA : HIGH_GROUND_FIRST}` : `I know of no open shelter on high ground near ${ground.name}. ${NO_SHELTER_YET}`;
     return heardWay ? about : `${leadTo(wayUp(ground), ground.safe)} ${about}`;
   }
 
@@ -676,6 +684,7 @@ export class Conversation {
     const notes = [];
     if (this.tsunami && allClear(words)) {
       this.tsunami = this.askedWhere = false;
+      this.upThere = false;
       this.toldWay = null;
       this.markers.delete(HIGH_GROUND);
       notes.push('The caller says that the danger is over. If they want a shelter, call find_shelters again.');
@@ -690,13 +699,27 @@ export class Conversation {
     const said = placeIn(userText, this.parish);
     if (said?.parish) this.parish = said.parish;
     const ground = said?.community ? groundAt(said.parish, said.community) : null;
-    if (ground && !SOMEONE_ELSE.test(words)) this.ground = ground;
+    if (ground && !SOMEONE_ELSE.test(words)) {
+      if (ground.name !== this.ground?.name) this.shelterSaid = null;
+      this.ground = ground;
+    }
     const askedWhere = this.askedWhere;
     this.askedWhere = false;
     if (/\b(tsunamis?|tidal waves?)\b/.test(words)) this.planning = PLANNING.test(words);
     let urgent = answerNow(words, this);
     if (!urgent && ground && namesTsunami(words) && !SOMEONE_HURT.test(words)) urgent = { now: 'tsunami', topic: 'tsunami', say: GO_HIGH, needsWay: true };
-    if (urgent && !urgent.needsWay && /^Stay there/.test(urgent.say)) this.toldWay = this.ground?.name; // they are up there already
+    if (urgent && !urgent.needsWay && /^Stay there/.test(urgent.say)) {
+      this.upThere = true;
+      this.toldWay = this.ground?.name;
+    }
+    // The shelter list does not say how high a shelter is, so the model answers that it cannot tell.
+    const asksHigh = !urgent && !this.tsunami && !this.need && (wantsHighShelter(words) || (this.asksHigh && said && words.split(' ').length <= MAX_ANSWER_WORDS));
+    this.asksHigh = false;
+    if (asksHigh && (ground || (this.ground && !said))) urgent = { say: await this.#highShelter(this.ground) };
+    else if (asksHigh) {
+      this.asksHigh = true;
+      urgent = { say: said ? `Which community or town in ${said.parish}?` : 'Which parish and community?' };
+    }
     const wantsShelter = WANTS_SHELTER.test(words);
     const wantsWay = urgent?.needsWay || (!urgent && (this.tsunami || askedWhere) && !SOMEONE_HURT.test(words) && !this.need
       && (askedWhere || (ground && ground.name !== this.toldWay) ? said && words.split(' ').length <= MAX_ANSWER_WORDS : WHICH_WAY.test(words) || (wantsShelter && this.ground)));

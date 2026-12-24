@@ -95,12 +95,25 @@ def unique(points):
     return middle if all(metres(middle, p) <= SAME_PLACE_M for p in points) else None
 
 
+# Port Royal is on a spit just outside the parish outlines, so the export gives it no parish.
+OUTLINES = [(parish_of(p['name']), ring) for p in json.loads((DATA.parent / 'site' / 'island.json').read_text())['parishes'] for ring in p['rings']]
+MAX_OUTSIDE_M = 1500
+
+
+def parish_or_nearest(parish, at):
+    if parish:
+        return parish_of(parish)
+    gap, nearest = min((min(metres(at, corner) for corner in ring), name) for name, ring in OUTLINES)
+    return nearest if gap <= MAX_OUTSIDE_M else None
+
+
 def read_places(folder):
     rank = {'city': 0, 'town': 0, 'village': 1, 'suburb': 1}
     found = defaultdict(list)
     for lines, name, place, parish in rows(folder, 'populated_places', ['name', 'place', 'adm1_name']):
-        if name and parish:
-            found[parish_of(parish), key(name)].append((rank.get(place, 2), name, centre(lines)))
+        parish = parish_or_nearest(parish, centre(lines)) if name else None
+        if parish:
+            found[parish, key(name)].append((rank.get(place, 2), name, centre(lines)))
     places = {}
     for where, all_found in found.items():
         # A town outranks a hamlet of the same name.
@@ -139,8 +152,11 @@ def read_landmarks(folder):
     for layer in LAYERS[2:]:
         shop = 'shop' if layer == 'points_of_interest' else 'NULL'
         for lines, name, amenity, shop, parish in rows(folder, layer, ['name', 'amenity', shop, 'adm1_name']):
-            if name and parish and (amenity in LANDMARKS or shop in LANDMARKS or layer == 'education_facilities'):
-                found[parish_of(parish)].append((name, centre(lines)))
+            if not name or not (amenity in LANDMARKS or shop in LANDMARKS or layer == 'education_facilities'):
+                continue
+            parish = parish_or_nearest(parish, centre(lines))
+            if parish:
+                found[parish].append((name, centre(lines)))
     return found
 
 
