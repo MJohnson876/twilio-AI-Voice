@@ -7,8 +7,9 @@ import WebSocket from 'ws';
 import { Conversation, FALLBACK, TOOLS } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData, soundAlike } from '../src/data.js';
 import { damageData, damageReport } from '../src/damage.js';
-import { allClear, answerNow, cannotGetThrough, GO_HIGH, SPOKEN_ADVICE } from '../src/hazards.js';
+import { allClear, answerNow, cannotGetThrough, GO_HIGH, SPOKEN_ADVICE, WHERE_ARE_YOU } from '../src/hazards.js';
 import { HINTS, hintsFor, parishIn } from '../src/hearing.js';
+import { groundAt, onHighGround, placeIn, shelterUp, wayUp } from '../src/heights.js';
 import { demoHelpPoints, helpPoints } from '../src/helppoints.js';
 import { createQuakeWatch } from '../src/quakes.js';
 import { agrees, createRequests, demoRequests, readNeed, TEAMS } from '../src/requests.js';
@@ -19,6 +20,8 @@ import { createShelterStatus, simulatedStatus } from '../src/status.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
 import { createTravel, findPlace, simulatedIncidents } from '../src/travel.js';
 import { forVoice } from '../src/voice.js';
+
+const island = JSON.parse(readFileSync(new URL('../data/map.json', import.meta.url), 'utf8'));
 
 // A stand-in for the Claude client that plays back scripted replies.
 function fakeClient(script) {
@@ -970,13 +973,13 @@ test('a danger that cannot wait is answered at once, without the model', async (
     earthquake_now: ['The ground is shaking!', 'di ground a shake', 'everything on the floor is shaking', 'We are having an earthquake', 'Earthquake right now', 'earthquake, the house is shaking'],
     landslide: ['I heard a rumbling on the hill behind my house, I think a landslide is coming', 'a landslide is starting'],
     fire: ['There is a fire in my kitchen', 'my house is on fire'],
-    tsunami: ['the sea is pulling back', 'The sea is going out very far', 'di sea a pull back', 'sea just went way out', 'the water at the beach is receding', 'There is a tsunami coming', 'they said tsunami warning'],
+    tsunami: ['the sea is pulling back', 'The sea is going out very far', 'di sea a pull back', 'sea just went way out', 'the water at the beach is receding', 'There is a tsunami coming', 'they said tsunami warning', 'i want to report a tsunami', 'there is a tsunami', 'a tsunami just hit'],
   };
   for (const [danger, lines] of Object.entries(said)) {
-    for (const line of lines) assert.equal(await collect(talk([]).c.respond(line)), danger === 'tsunami' ? GO_HIGH : SPOKEN_ADVICE[danger], line);
+    for (const line of lines) assert.equal(await collect(talk([]).c.respond(line)), danger === 'tsunami' ? `${GO_HIGH} ${WHERE_ARE_YOU}` : SPOKEN_ADVICE[danger], line);
   }
   const model = [
-    'What do I do if the ground is shaking', 'the ground was shaking a while ago', 'we just had an earthquake', 'There is no tsunami warning', 'the sea is going back to normal', 'My house is on fire and my baby is in the bedroom', 'There is a fire in my kitchen but we put it out',
+    'What do I do if the ground is shaking', 'the ground was shaking a while ago', 'we just had an earthquake', 'There is no tsunami warning', 'is there a tsunami', 'what if there is a tsunami', 'do you have tsunami advice', 'there was a tsunami in 1692', 'the sea is going back to normal', 'My house is on fire and my baby is in the bedroom', 'There is a fire in my kitchen but we put it out',
     'Can I get water in Black River', 'Can I walk over to the water tank', 'can I get to the shelter over the river road', 'we cannot cross the river', 'can I cross the bridge over the river', 'is there a landslide warning',
     'the wind is so strong the house is shaking', 'the flood water is receding', 'the water is going out of the yard', 'the ground is shaking and my son is trapped',
     'mi feel di ground a shake last night', 'the house is on fire and someone is inside', 'can I walk to get water', 'I went through the flood last year',
@@ -987,9 +990,9 @@ test('a danger that cannot wait is answered at once, without the model', async (
 
 test('nobody is sent to a shelter while a tsunami is possible', async () => {
   const find = { tool: 'find_shelters', input: { parish: 'St. Catherine', community: 'Waterford' } };
-  const { c } = talk([find, { text: '[HIGH GROUND]' }, find, { text: 'It is open. [DRIVE st-catherine-81]' }]);
+  const { c } = talk([find, { text: 'It is open. [DRIVE st-catherine-81]' }]);
   await collect(c.respond('the sea is pulling back'));
-  assert.match(await collect(c.respond('where is a shelter in Waterford')), /^Please do not go to a shelter yet.*high ground/);
+  assert.match(await collect(c.respond('where is a shelter in Waterford')), /^Go to high ground now, on foot if you can\. From Waterford, go west, away from the sea\./);
   assert.match(await collect(c.respond('The radio says all clear, I need a shelter')), /^It is open\./);
   assert.equal(c.tsunami, false);
   assert.match(c.history.at(-4).content, /call find_shelters again/);
@@ -1035,7 +1038,7 @@ test('every kind of advice can be given and texted', async () => {
     assert.match(buildText({ topic }), /^[A-Z].*:\n- /, topic);
     const result = await talk([]).c.runTool({ name: 'get_advice', input: { topic } });
     assert.equal(result.say, `[ADVICE ${topic}]`);
-    assert.equal(await collect(talk([{ text: `[ADVICE ${topic}]` }]).c.respond('hi')), SPOKEN_ADVICE[topic]);
+    assert.equal(await collect(talk([{ text: `[ADVICE ${topic}]` }]).c.respond('hi')), topic === 'tsunami' ? `${SPOKEN_ADVICE.tsunami} ${WHERE_ARE_YOU}` : SPOKEN_ADVICE[topic]);
   }
   assert.deepEqual(Object.keys(SPOKEN_ADVICE).sort(), [...topics].sort());
 });
@@ -1049,7 +1052,7 @@ test('advice is found even when the model writes its marker without looking it u
   assert.match(await say('help me'), /^What is it about/);
   const { c } = talk([{ text: '[ADVICE tsunami]' }]);
   assert.match(await collect(c.respond('We had a big earthquake, is a tsunami coming?')), /^I cannot check tsunami warnings/);
-  assert.equal(await collect(c.respond('I live by the beach')), GO_HIGH);
+  assert.equal(await collect(c.respond('I live by the beach')), `${GO_HIGH} ${WHERE_ARE_YOU}`);
 });
 
 test('what the model got wrong after an earthquake is said by the code', async () => {
@@ -1060,7 +1063,7 @@ test('what the model got wrong after an earthquake is said by the code', async (
   const { c } = talk([{ text: 'Which town is near you?' }]);
   const said = await collect(c.respond('My house in Port Royal cracked in the earthquake. Is the shelter safe?'));
   assert.match(said, /^Get everyone out of a cracked building.*cannot tell whether a shelter building was checked.* Which town is near you\?$/);
-  assert.match(await collect(c.respond('which shelter is on high ground')), /^I cannot tell you how high any place or shelter is\. Go to high ground now/);
+  assert.match(await collect(c.respond('which shelter is on high ground')), /^Go to high ground now.*tell me your parish and community/);
   assert.ok(alternates(c.history));
 });
 
@@ -1148,7 +1151,7 @@ test('a parish after a community is not taken for a street, and shaking that goe
 test('nothing follows the advice to go to high ground, whatever order the model worked in', async () => {
   const find = { tool: 'find_shelters', input: { parish: 'St. Mary', community: 'Port Maria' } };
   const { c } = talk([find, { text: '[ADVICE tsunami] In this demo, a school is open. Shall I text you the address?' }]);
-  assert.equal(await collect(c.respond('big shake up here and the sea look bad, mi need a shelter')).then((said) => said.trim()), SPOKEN_ADVICE.tsunami);
+  assert.equal(await collect(c.respond('big shake up here and the sea look bad, mi need a shelter')).then((said) => said.trim()), `${SPOKEN_ADVICE.tsunami} ${WHERE_ARE_YOU}`);
   assert.equal((await c.runTool({ name: 'find_shelters', input: find.input })).next_step, 'high_ground_first');
 });
 
@@ -1162,4 +1165,84 @@ test('shaking that is over gets the advice for afterwards, and a caution with th
   await collect(odd.respond('mi whole yard jump up'));
   assert.equal(odd.doubt, 'earthquake');
   assert.equal(await collect(talk([{ text: '[ADVICE earthquake_now]' }]).c.respond('the house a rock from side to side')), SPOKEN_ADVICE.earthquake_now);
+});
+
+test('low ground by the sea is never called high, and high towns are', () => {
+  const low = [['St. Catherine', 'Portmore'], ['Portland', 'Port Antonio'], ['St. Mary', 'Annotto Bay'], ['St. James', 'Montego Bay'], ['Westmoreland', 'Negril'], ['Westmoreland', 'Savanna-la-Mar'], ['St. Elizabeth', 'Black River'],
+    ['Trelawny', 'Falmouth'], ['St. Catherine', 'Old Harbour Bay'], ['Kingston', 'Kingston'], ['St. Ann', 'Ocho Rios'], ['Hanover', 'Lucea'], ['Clarendon', 'Rocky Point'], ['St. Thomas', 'Morant Bay']];
+  for (const [parish, place] of low) assert.equal(groundAt(parish, place).safe, undefined, place);
+  for (const [parish, place] of [['Manchester', 'Mandeville'], ['St. Andrew', 'Half Way Tree'], ['St. Elizabeth', 'Junction'], ['St. Catherine', 'Ewarton']]) assert.equal(groundAt(parish, place).safe, 'high', place);
+  assert.equal(groundAt('Portland', 'Atlantis'), null);
+  for (const shelter of shelterData.shelters) if (/Portmore|Port Antonio|Annotto Bay|Montego Bay Community/.test(shelter.name)) assert.equal(onHighGround(shelter.id), false, shelter.name);
+});
+
+test('every place on the map gets a clear way that never follows the shore', () => {
+  for (const parish of PARISHES) {
+    for (const name of createTravel().placesIn(parish)) {
+      const ground = groundAt(parish, name);
+      if (!ground) continue; // two places with one spelling
+      const say = wayUp(ground);
+      assert.match(say, /already on high ground|already more than 2 miles from the sea|, go (north|south|east|west|northeast|northwest|southeast|southwest), away from the sea/, name);
+      assert.ok(say.split(' ').length <= 75, say);
+    }
+  }
+});
+
+test('shelters with only a parish in their address are not placed in the middle of it', () => {
+  const at = (id) => island.shelters[id];
+  assert.equal(at('st-catherine-13'), undefined); // Guys Hill High School, which was shown in Spanish Town
+  assert.ok(at('st-catherine-85')[0] < 17.95); // Kensington Primary School is in Portmore, not in Kensington
+  assert.equal(at('st-catherine-29')[2], 'building');
+});
+
+test('the shelter named for a tsunami is open and on high ground', () => {
+  const ground = groundAt('St. James', 'Montego Bay');
+  const found = shelterUp(ground, simulatedStatus);
+  assert.ok(onHighGround(found.id));
+  assert.match(found.say, /^The nearest shelter I know of on high ground is .*, about .* miles by road from Montego Bay\. In this demo, it is open, with \d+ spaces left\.$/);
+  const full = (s) => ({ ...simulatedStatus(s), status: 'full', spaces_left: 0 });
+  assert.equal(shelterUp(ground, full), null);
+  assert.match(shelterUp(ground, (s) => simulatedStatus(s, 'unknown')).say, /I cannot check whether it is open/);
+});
+
+test('a place is only taken from words that name one', () => {
+  const at = (line, parish) => { const p = placeIn(line, parish); return p && [p.parish, p.community].filter(Boolean).join('/'); };
+  assert.equal(at('A tsunami is coming and I am in Port Antonio'), 'Portland/Port Antonio');
+  assert.equal(at('mi deh a Mobay'), 'St. James/Montego Bay');
+  assert.equal(at('Port Maria, Saint Mary'), 'St. Mary/Port Maria');
+  assert.equal(at('Portland'), 'Portland');
+  assert.equal(at('Harbour View'), null); // there are two
+  assert.equal(at('Harbour View', 'St. Thomas'), 'St. Thomas/Harbour View');
+  for (const line of ['everybody running from the beach', 'the sea is pulling back at the point', 'yes', 'we are on the road', 'I am in Portland and my mother is in Saint Ann']) assert.equal(at(line), null, line);
+});
+
+test('a caller who reports a tsunami hears what to do, then the way, then a shelter, all without the model', async () => {
+  const start = () => new Conversation({ client: fakeClient([]), model: 'test', shelterStatus: async () => simulatedStatus });
+  const c = start();
+  assert.equal(await collect(c.respond('There is a tsunami coming')), `${GO_HIGH} ${WHERE_ARE_YOU}`);
+  assert.match(await collect(c.respond('Portland')), /^Keep going, away from the sea\. Which community or town in Portland/);
+  assert.match(await collect(c.respond('Port Antonio')), /^Go to high ground now, on foot if you can\. From Port Antonio, go south, away from the sea\. .*about 1 and a half miles.*That is an estimate.*until officials say it is safe\./);
+  assert.match(await collect(c.respond('is there a shelter I can go to')), /^The nearest shelter I know of .* by road from Port Antonio\. In this demo, it is open.*Get to high ground first/);
+  assert.ok(alternates(c.history));
+  assert.match(await collect(start().respond('the sea is pulling back, I am in Negril')), /^Go to high ground now, on foot if you can\. From Negril/);
+  assert.match(await collect(start().respond('tsunami warning, I need a shelter in Port Antonio')), /^Go to high ground now, .*From Port Antonio.*The nearest shelter/);
+  const high = await collect(start().respond('they said a tsunami is coming, I am in Mandeville'));
+  assert.match(high, /^By satellite heights, Mandeville is already on high ground\. If you are there now, stay there\./);
+});
+
+test('someone hurt, or somewhere else, does not get the way in place of help', async () => {
+  const { c } = talk([{ text: 'Please hang up now and call 1 1 9, or 1 1 0.' }]);
+  await collect(c.respond('a tsunami is coming'));
+  assert.match(await collect(c.respond('Port Antonio and my leg is trapped')), /^Please hang up now/);
+  const { c: other } = talk([{ text: 'Hello.' }]);
+  await collect(other.respond('a tsunami is coming, I am in Negril'));
+  await collect(other.respond('my mother is in Port Antonio'));
+  assert.equal(other.ground.name, 'Negril');
+});
+
+test('how high a place is can be asked before any danger', async () => {
+  const { c } = talk([{ tool: 'find_high_ground', input: { parish: 'Portland', community: 'Port Antonio' } }, { text: '[HIGH GROUND]' }]);
+  assert.match(await collect(c.respond('If a tsunami came to Port Antonio, where would I go?')), /^From Port Antonio, go south.*only for a tsunami/);
+  assert.equal(c.tsunami, false);
+  assert.match(buildText({ topic: 'tsunami', way: wayUp(groundAt('Portland', 'Port Antonio')) }), /From Port Antonio, go south/);
 });

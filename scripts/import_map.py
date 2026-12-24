@@ -160,6 +160,10 @@ def add_places_named_by(landmarks, places):
             places[where] = (same[0][0], at)
 
 
+PARISH_KEYS = {key(p) for p in ['Kingston', 'St. Andrew', 'St. Thomas', 'Portland', 'St. Mary', 'St. Ann', 'Trelawny', 'St. James', 'Hanover',
+                                'Westmoreland', 'St. Elizabeth', 'Manchester', 'Clarendon', 'St. Catherine']}
+
+
 def locate(shelter, places, landmarks):
     """Return (position, how), where how is 'building' or 'community'. A post office area is too wide to use."""
     parish = shelter['parish']
@@ -167,10 +171,19 @@ def locate(shelter, places, landmarks):
     def place(text):
         return places.get((parish, key(re.sub(r'\bP\.? ?[OA]\b\.?|\b(proper|district)\b', '', text, flags=re.I))), (None, None))[1]
 
-    parts = [p for p in re.split(r'[,/&]| and ', shelter.get('location', '')) if key(p)]
+    # An address often ends with the parish, which can also be the name of a school or a town in it.
+    parts = [p for p in re.split(r'[,/&]| and ', shelter.get('location', '')) if key(p) and key(p) not in PARISH_KEYS]
     post = [p for p in parts if re.search(r'\bP\.? ?[OA]\b', p)]
     served = [p for p in map(place, re.split(r'[,/&]| and ', shelter.get('serves', ''))) if p]
-    named = place(re.sub(r'\b(sda|primary|infant|basic|junior|high|all[- ]?age|schools?|community|cent(re|er)|church|and|&)\b.*', '', shelter['name'], flags=re.I))
+    own_name = re.sub(r'\b(sda|primary|infant|basic|junior|high|all[- ]?age|schools?|community|cent(re|er)|church|and|&)\b.*', '', shelter['name'], flags=re.I)
+    named = place(own_name)
+    # Kensington Primary is in Portmore, not in Kensington, so the rest of the entry has to agree with the name.
+    where = shelter.get('location', '') + ' ' + shelter.get('serves', '')
+    known = served + [p for p in map(place, post) if p]
+    if named and known:
+        named = named if min(metres(named, p) for p in known) <= MAX_FROM_COMMUNITY_M else None
+    elif named and where.strip() and key(own_name) not in key(where):
+        named = None
     by_address = next((at for at in map(place, [p for p in parts if p not in post]) if at), None)
     # The most central of the communities it serves is the best single guess.
     by_service = min(served, key=lambda p: sum(metres(p, q) for q in served)) if served else None

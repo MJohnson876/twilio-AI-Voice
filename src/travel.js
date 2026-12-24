@@ -111,7 +111,7 @@ function quickestFrom(start, slowdown) {
 export function findPlace(parish, spoken) {
   const known = map.places[listedAs(parish)] ?? {};
   const wanted = placeKey(spoken);
-  const place = (k, extra) => ({ name: known[k][0], at: known[k].slice(1), ...extra });
+  const place = (k, extra) => ({ key: k, name: known[k][0], at: known[k].slice(1), ...extra });
   if (Object.hasOwn(known, wanted)) return place(wanted);
   const close = Object.keys(known).filter((k) => nearSpelling(k, wanted));
   return close.length === 1 ? place(close[0], { spelling_differs: true }) : null;

@@ -1,6 +1,10 @@
 import { drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
-import { allClear, alreadyShook, answerNow, cannotGetThrough, doubtIn, GO_HIGH, mayBringTsunami, NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
+import {
+  allClear, alreadyShook, answerNow, AWAY_FROM_THE_SEA, cannotGetThrough, CANNOT_WARN, doubtIn, GO_HIGH, goHighFrom, HIGH_GROUND_CAN_FLOOD, HIGH_GROUND_FIRST, leadTo, mayBringTsunami,
+  NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SOMEONE_HURT, SPOKEN_ADVICE, STAY_THERE, topicIn, WEAK_OR_STRONG_BLEACH, WHERE_ARE_YOU,
+} from './hazards.js';
+import { groundAt, placeIn, shelterUp, wayUp } from './heights.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
 import { NOT_SAFE, roadNews } from './travel.js';
@@ -85,7 +89,8 @@ Safety rules, which come before everything else:
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
 - Only give safety advice returned by get_advice, for the danger the caller has. Advice for a hurricane can be wrong in an earthquake, so never mix them. If you do not know which danger they mean, ask. It gives a marker, such as [ADVICE flood]. Write that as a sentence of its own, once, and the phone system says the advice. Never write advice, warning signs or tips yourself, before or after it. If they want more, offer to text the full list. For a danger it does not cover, such as a volcano, say that you have no information about it.
 - If the caller has just been in an earthquake, first do what they ask. If they only want to know what to do, call get_advice with earthquake_after. Call get_earthquake_news only if they ask whether there was one, how strong it was or for news, and write [QUAKE NEWS] as a sentence of its own. It is real, never part of the drill. Never say when or whether another will come.
-- You cannot check tsunami, flood or landslide warnings. Say so if asked, and send callers to the radio, O D P E M or the Meteorological Service. Never say that there is no danger, and never name a place as high ground or as safe.
+- You cannot check tsunami, flood or landslide warnings. Say so if asked, and send callers to the radio, O D P E M or the Meteorological Service. Never say that there is no danger, and never name a place as high ground or as safe yourself.
+- If a tsunami may be coming and the caller says where they are, or asks which way to go, call find_high_ground. Do the same if they ask how high a place is, or where they would go in a tsunami. Write only [HIGH GROUND], and the phone system says the way.
 - If find_shelters returns next_step high_ground_first, write only [HIGH GROUND]. Once the caller says that it is over, search again.
 - Words in brackets at the end of what the caller said come from the phone system. Follow them, and never mention them.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
@@ -155,6 +160,15 @@ export const TOOLS = [
     input_schema: { type: 'object', properties: { topic: { type: 'string', enum: TOPICS } }, required: ['topic'] },
   },
   {
+    name: 'find_high_ground',
+    description: 'Which way high ground is from a community, how far it is, and the nearest shelter on high ground. Only for a tsunami, never for a flood, storm or landslide.',
+    input_schema: {
+      type: 'object',
+      properties: { parish: { type: 'string', enum: PARISHES }, community: { type: 'string', description: 'The community, town or landmark they are at. Its name alone.' } },
+      required: ['parish'],
+    },
+  },
+  {
     name: 'report_need',
     description: "Take down what the caller's household needs, so it can be read back to them. Call it once you know the parish, community, needs and number of people. Give only what the caller said.",
     input_schema: {
@@ -194,6 +208,11 @@ export const TOOLS = [
     },
   },
 ];
+
+const WANTS_SHELTER = /\bshelters?\b/;
+const WHICH_WAY = /\b(which way|what way|which part|weh part|where (do|can|should|must|to) (i |we |mi )?(go|run|head)|where (is|are) (the )?(high|higher|safe)|weh (mi|wi|fi) (fi )?(go|run))\b/;
+const SOMEONE_ELSE = /\b(mother|mama|father|sister|brother|son|daughter|granny|grand\w+|aunt\w*|uncle|cousin|friend|wife|husband)\b/; // who may be somewhere else
+const MAX_ANSWER_WORDS = 14; // a longer answer holds more than a place
 
 const MAX_ROUNDS = 4;
 const MAX_REQUESTS_PER_CALL = 3;
@@ -283,6 +302,10 @@ export class Conversation {
     this.doubt = null; // an earthquake or tsunami the caller brought up, which makes a shelter doubtful
     this.cautioned = false; // and they have heard so
     this.tsunami = false; // they were told to go to high ground
+    this.parish = null; // the last one they named
+    this.ground = null; // the ground where they said they are
+    this.toldWay = null; // the place we have told them the way from
+    this.askedWhere = false; // the last thing we asked, while a wave may be coming
     this.saidHighGround = false; // in this reply
     this.toldThisTurn = false; // to go to high ground
     this.toldTsunami = false; // they have heard that we cannot check tsunami warnings
@@ -341,7 +364,7 @@ export class Conversation {
     if (NOT_TEXTED.has(name)) this.toText = null; // or a yes would send something older
     if (name === 'find_shelters') {
       if (this.tsunami) {
-        this.markers.set(HIGH_GROUND, NO_SHELTER_YET);
+        await this.#lookUp(input.parish, [input.starting_point, input.community], true);
         return { next_step: 'high_ground_first', say: HIGH_GROUND };
       }
       const { parish, any_match: anyMatch } = input;
@@ -354,6 +377,10 @@ export class Conversation {
       });
       for (const s of [...(result.shelters ?? []), result.alternative, result.only_if_they_want_another]) if (s?.travel) this.#holdDrive(s);
       return result;
+    }
+    if (name === 'find_high_ground') {
+      await this.#lookUp(input.parish, [input.community], WANTS_SHELTER.test(this.#heardWords()));
+      return { say: HIGH_GROUND };
     }
     if (name === 'get_road_news') {
       const { say, ...rest } = roadNews(this.incidents, input);
@@ -394,7 +421,7 @@ export class Conversation {
       if (!this.#agreedToText()) return { ok: false, reason: this.texted.has(wanted) ? 'already_sent' : 'ask_first' };
       const { parish, community, startingPoint } = this.lastSearch ?? {};
       const from = community && drivesFrom(this.travel, parish, startingPoint, community);
-      const sent = await this.sendText({ ...input, report: this.lastReport, doubt: this.doubt }, from?.place ? from.to : undefined);
+      const sent = await this.sendText({ ...input, report: this.lastReport, doubt: this.doubt, way: this.ground && wayUp(this.ground) }, from?.place ? from.to : undefined);
       if (sent.ok) {
         this.offeredText = false;
         this.texted.add(wanted);
@@ -402,6 +429,30 @@ export class Conversation {
       return sent;
     }
     return { error: 'unknown_tool' };
+  }
+
+  /** Holds what to say about high ground, for the marker. */
+  async #lookUp(parish, names, wantsShelter) {
+    const ground = names.map((name) => groundAt(parish, name)).find(Boolean);
+    if (ground) this.ground = ground;
+    // A place the caller named before is better than none, but not if they have now named another.
+    const known = ground ?? (names.some(Boolean) ? null : this.ground);
+    if (this.tsunami) this.markers.set(HIGH_GROUND, await this.#wayNow(known, wantsShelter, names.find(Boolean)));
+    else if (known) this.markers.set(HIGH_GROUND, `${wayUp(known)} ${HIGH_GROUND_CAN_FLOOD}`);
+    else this.markers.set(HIGH_GROUND, names.some(Boolean) ? `I do not have ${names.find(Boolean)} on my map. Which town is it near?` : 'Which community or town is it?');
+  }
+
+  /** What to say to someone who has been told to go to high ground: the way, then a shelter if they want one. */
+  async #wayNow(ground, wantsShelter, unknown) {
+    this.askedWhere = !ground;
+    if (!ground) return `${GO_HIGH}${wantsShelter ? ' Do that before you go to any shelter.' : ''} ${unknown ? `I do not have ${unknown} on my map. If you can stay on the line, tell me the nearest town, and I will tell you which way to go.` : WHERE_ARE_YOU}`;
+    const heardWay = this.toldWay === ground.name;
+    this.toldWay = ground.name;
+    const shelter = wantsShelter && shelterUp(ground, await this.shelterStatus?.());
+    // They have just heard the rest of the advice, and every second counts.
+    if (!wantsShelter) return `${leadTo(wayUp(ground), ground.safe)} ${STAY_THERE} If you need a shelter too, ask me.`;
+    const about = shelter ? `${shelter.say} ${ground.safe ? AWAY_FROM_THE_SEA : HIGH_GROUND_FIRST}` : `I know of no open shelter on high ground near ${ground.name}. ${NO_SHELTER_YET}`;
+    return heardWay ? about : `${leadTo(wayUp(ground), ground.safe)} ${about}`;
   }
 
   /** Holds the request until the caller has heard it and agreed. */
@@ -494,9 +545,21 @@ export class Conversation {
     if (topic === 'tsunami') this.#waveMayCome();
     if (topic === 'tsunami' && this.saidHighGround) return ''; // it would be the same again
     if (topic === 'tsunami') this.toldThisTurn = true;
-    if (topic === 'tsunami' && this.toldTsunami) return GO_HIGH; // they know that we cannot check warnings
-    if (topic === 'tsunami') this.toldTsunami = true;
+    if (topic === 'tsunami') {
+      const knows = this.toldTsunami; // that we cannot check warnings
+      this.toldTsunami = true;
+      if (!this.tsunami) return knows ? GO_HIGH : SPOKEN_ADVICE.tsunami; // a question about getting ready
+      return this.#goHigh(knows ? GO_HIGH : SPOKEN_ADVICE.tsunami, !knows);
+    }
     return topic === 'water' && this.otherBleach ? WEAK_OR_STRONG_BLEACH : SPOKEN_ADVICE[topic];
+  }
+
+  /** The advice with the way from where the caller is, or a question about where that is. */
+  #goHigh(advice, cannotWarn) {
+    this.askedWhere = !this.ground;
+    if (!this.ground) return `${advice} ${WHERE_ARE_YOU}`;
+    this.toldWay = this.ground.name;
+    return `${goHighFrom(wayUp(this.ground), this.ground.safe)}${cannotWarn ? ` ${CANNOT_WARN}` : ''}`;
   }
 
   #waveMayCome() {
@@ -506,7 +569,10 @@ export class Conversation {
   }
 
   #sayMarker(marker) {
-    if (marker === HIGH_GROUND) this.saidHighGround = true;
+    if (marker === HIGH_GROUND) {
+      this.saidHighGround = true;
+      if (this.tsunami) this.toldThisTurn = true;
+    }
     if (marker === ADVICE) return this.#sayAdvice(this.topic ?? topicIn(this.#heardWords()));
     const topic = marker.match(/^\[ADVICE (\w+)\]$/)?.[1];
     if (TOPICS.includes(topic)) return this.#sayAdvice(topic);
@@ -603,7 +669,8 @@ export class Conversation {
     const words = this.#heardWords();
     const notes = [];
     if (this.tsunami && allClear(words)) {
-      this.tsunami = false;
+      this.tsunami = this.askedWhere = false;
+      this.toldWay = null;
       this.markers.delete(HIGH_GROUND);
       notes.push('The caller says that the danger is over. If they want a shelter, call find_shelters again.');
     }
@@ -613,7 +680,22 @@ export class Conversation {
       if (doubt !== this.doubt) this.cautioned = false;
       this.doubt = doubt;
     }
-    const urgent = answerNow(words, this);
+    // The place in their own words, so that the way to high ground does not wait for the model.
+    const said = placeIn(userText, this.parish);
+    if (said?.parish) this.parish = said.parish;
+    const ground = said?.community ? groundAt(said.parish, said.community) : null;
+    if (ground && !SOMEONE_ELSE.test(words)) this.ground = ground;
+    const askedWhere = this.askedWhere;
+    this.askedWhere = false;
+    let urgent = answerNow(words, this);
+    const wantsShelter = WANTS_SHELTER.test(words);
+    const wantsWay = urgent?.needsWay || (!urgent && (this.tsunami || askedWhere) && !SOMEONE_HURT.test(words) && !this.need
+      && (askedWhere ? said && words.split(' ').length <= MAX_ANSWER_WORDS : WHICH_WAY.test(words) || (wantsShelter && this.ground)));
+    if (urgent?.needsWay && !wantsShelter) urgent = { ...urgent, say: this.#goHigh(urgent.say, urgent.cannotWarn && !this.toldTsunami) };
+    else if (wantsWay && askedWhere && !ground && said) {
+      this.askedWhere = true;
+      urgent = { topic: 'tsunami', say: `Keep going, away from the sea. Which community or town in ${said.parish} are you in?` };
+    } else if (wantsWay) urgent = { ...urgent, topic: 'tsunami', say: await this.#wayNow(this.ground, wantsShelter) };
     this.now = urgent?.now ?? (!urgent && /n't\b|\b(not|still)\b/.test(words) ? this.now : null); // "it has not stopped"
     if (urgent) {
       if (urgent.now === 'tsunami') {

@@ -49,7 +49,7 @@ function shelterLines(s, statusOf, travelTo) {
   return [place, STATUS[status.status](status), `Coordinator: ${status.coordinator_phone}`, ...travel];
 }
 
-export function buildText({ topic, shelter_ids: ids = [], report, doubt }, { data = shelterData, statusOf, travelTo, mapUrl } = {}) {
+export function buildText({ topic, shelter_ids: ids = [], report, doubt, way }, { data = shelterData, statusOf, travelTo, mapUrl } = {}) {
   const lines = [];
   if (topic === 'shelters') {
     const isOpen = (s) => statusOf?.(s).status === 'open';
@@ -64,6 +64,7 @@ export function buildText({ topic, shelter_ids: ids = [], report, doubt }, { dat
   } else if (Object.hasOwn(TITLES, topic)) {
     lines.push(TITLES[topic]);
     lines.push(...advice[topic].map((a) => `- ${a}`));
+    if (topic === 'tsunami' && way) lines.push(way);
   } else if (topic === 'damage_map' && report?.found && mapUrl) {
     lines.push(report.say, `Before and after map: ${mapUrl}${report.page && `#${report.page}`}`, 'Hackathon demo. Pictures are from 2025, not a new storm. Check that roads are open before you travel.');
   } else return null;

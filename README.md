@@ -10,7 +10,7 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 1. Someone calls the Twilio number, and Twilio asks this server for instructions at `/voice`.
 2. The server connects the call to **Twilio Conversation Relay**, Twilio's AI voice service. It turns the caller's speech into text and speaks the replies in an AI voice.
-3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using ten tools: `find_shelters`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_earthquake_news`, `get_advice`, `get_help_points`, `report_need`, `check_request` and `text_details`.
+3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using eleven tools: `find_shelters`, `find_high_ground`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_earthquake_news`, `get_advice`, `get_help_points`, `report_need`, `check_request` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
 6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
@@ -44,7 +44,17 @@ The hotline covers hurricanes, floods, earthquakes, tsunamis, landslides, fires 
 - All advice is said word for word by the server. In tests the AI sometimes lost it, or added its own.
 - `get_earthquake_news` reads the [US Geological Survey](https://earthquake.usgs.gov/fdsnws/event/1/) feed for the last three days. It is always live, never part of the drill.
 - **There is no feed of tsunami, flood or landslide warnings.** The agent says that it cannot check them, and sends callers to the radio, ODPEM or the Meteorological Service. Every earthquake answer tells people near the sea to go to high ground if they felt strong shaking.
-- ODPEM's shelter list is for the hurricane season and does not say how high a shelter is. So while a tsunami is possible the agent sends nobody to a shelter, and after an earthquake it says that it cannot tell whether the building was checked.
+- ODPEM's shelter list is for the hurricane season and does not say how high a shelter is. So while a tsunami is possible the agent only names shelters that our own height check found to be high enough, and after an earthquake it says that it cannot tell whether the building was checked.
+
+## High ground in a tsunami
+
+A caller who reports a tsunami first hears "go to high ground now, on foot if you can". The server then says which way to go from their community, how far the nearest high ground is, and, if they ask, the nearest open shelter on high ground. None of this waits for the AI, and `src/heights.js` looks nothing up online.
+
+- Heights come from the free [Copernicus 30 metre height model](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM). `scripts/import_heights.py` combines them with OpenStreetMap roads into `data/heights.json`.
+- ODPEM's booklet says to go 100 feet (30 metres) up, or 2 miles (3 kilometres) inland. We ask for 45 metres, or 4 kilometres inland on ground above 10 metres, because the model can count trees and roofs as ground.
+- A place counts as high only if the lowest ground around it does. Around a shelter that is only placed by its community, that means half a mile, and every community in its entry must be high too. 376 shelters pass.
+- A way is only given if it leads away from the sea and does not follow the shore. Where there is none within 5 miles, the caller hears just the direction.
+- **These are estimates, not official evacuation routes**, and callers are told so. We found no published evacuation map for the whole island. The check does not know about bridges, rivers or fallen buildings.
 
 ## Reporting a need, and the coordinator board
 
@@ -124,7 +134,7 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 
 `src/travel.js` works out the quickest way on OpenStreetMap roads kept in `data/map.json`, so there is no maps account, no fee and no outside service to fail during a storm.
 
-- 588 of the 795 shelters could be placed on the map: 122 at a matching building and 466 at the middle of their community. For the other 207 the agent says it cannot estimate the drive. Where both could be compared (about 100 shelters), the middle of the community was typically within half a mile of the building, and at worst several miles.
+- 580 of the 795 shelters could be placed on the map: 126 at a matching building and 454 at the middle of their community. For the other 215 the agent says it cannot estimate the drive. Where both could be compared (about 100 shelters), the middle of the community was typically within half a mile of the building, and at worst several miles.
 - Speeds are averages for each kind of road, set below the limits. They have not been checked against real trips.
 - Road closures are simulated, from `data/demo_roads.json`. HERE and TomTom do not list Jamaica in their traffic coverage, and we found no public feed of closures there. To use a real source, pass its incidents to `createTravel` in the same form.
 - With `DEMO_EVENT=false` there are no simulated closures.
@@ -149,4 +159,4 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 
 ## License
 
-MIT for the code. The damage map uses open data under its own terms: building damage from [Microsoft AI for Good Lab](https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica) (CC BY 4.0), regrouped here by community; modified Copernicus Sentinel data 2025 in `web/tiles`; and cropped [NOAA emergency response imagery](https://registry.opendata.aws/noaa-eri/) in `web/closeups`, which NOAA does not endorse. [Leaflet](https://leafletjs.com) is BSD-2-Clause. Parish outlines in `site/island.json` are simplified from the [Social Development Commission's boundaries](https://data.humdata.org/dataset/cod-ab-jam) (CC BY-IGO). The roads in that file, `data/map.json` and the place names in `data/damage.json` are made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+MIT for the code. The damage map uses open data under its own terms: building damage from [Microsoft AI for Good Lab](https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica) (CC BY 4.0), regrouped here by community; modified Copernicus Sentinel data 2025 in `web/tiles`; and cropped [NOAA emergency response imagery](https://registry.opendata.aws/noaa-eri/) in `web/closeups`, which NOAA does not endorse. [Leaflet](https://leafletjs.com) is BSD-2-Clause. Parish outlines in `site/island.json` are simplified from the [Social Development Commission's boundaries](https://data.humdata.org/dataset/cod-ab-jam) (CC BY-IGO). The roads in that file, `data/map.json` and the place names in `data/damage.json` are made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). `data/heights.json` was produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
