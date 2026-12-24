@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/site/site.css">
+<title>Try the hotline by typing</title>
+</head>
+<body>
+<main class="narrow call">
+  <nav><a href="/">Start</a><a href="/try/" aria-current="page">Try the hotline</a><a href="/board/" target="_blank">Coordinator board</a><a href="/damage/" target="_blank">Damage map</a></nav>
+  <h1>Try the hotline</h1>
+  <p>Type what a caller would say. Requests you agree to appear on the coordinator board. Texts are shown here, not sent.</p>
+  <div id="talk" role="log" aria-label="The call" tabindex="0"></div>
+  <p id="problem" role="alert"></p>
+  <div id="keys" aria-label="Keypad">
+    <button type="button" data-say="I pressed 1. I want to find a shelter.">1 Shelters</button>
+    <button type="button" data-say="I pressed 2. I want to know if a storm is near Jamaica now.">2 Storm news</button>
+    <button type="button" data-say="I pressed 3. I want to get ready for a hurricane.">3 Get ready</button>
+    <button type="button" data-say="I pressed 4. I want to report what we need.">4 Report a need</button>
+    <button type="button" id="again">Start a new call</button>
+  </div>
+  <form id="speak">
+    <input id="words" aria-label="What the caller says" maxlength="300" autocomplete="off" placeholder="Such as: we need water in Crawford">
+    <button class="primary">Say it</button>
+  </form>
+</main>
+<script src="/site/try.js"></script>
+</body>
+</html>

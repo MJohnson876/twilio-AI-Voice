@@ -1,21 +1,21 @@
 # Jamaica Hurricane Hotline
 
-A phone line anyone in Jamaica can call to ask about emergency shelters, storms near the island and how to prepare for a hurricane, even with no internet. Callers speak naturally, an AI agent answers in real time, and it can text them the details.
+A phone line anyone in Jamaica can call to ask about emergency shelters, storms near the island and how to prepare for a hurricane, and to say what they need, even with no internet. Needs appear on a live board for coordinators. Callers speak naturally, an AI agent answers in real time, and it can text them the details.
 
 Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
-> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. Shelter names and locations are real, but **whether a shelter is open, how full it is, its coordinator's number and all road closures are simulated**. In danger, call 119 (police) or 110 (fire or ambulance).
+> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. Shelter names and locations are real, but **whether a shelter is open, how full it is, its coordinator's number, all road closures, and which hospitals and water points are working are simulated**. **Nobody is sent to anyone who reports a need**, and callers are told so. In danger, call 119 (police) or 110 (fire or ambulance).
 
 ## How it works
 
 1. Someone calls the Twilio number, and Twilio asks this server for instructions at `/voice`.
 2. The server connects the call to **Twilio Conversation Relay**, Twilio's AI voice service. It turns the caller's speech into text and speaks the replies in an AI voice.
-3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using six tools: `find_shelters`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_advice` and `text_details`.
+3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using nine tools: `find_shelters`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_advice`, `get_help_points`, `report_need`, `check_request` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
 6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
 7. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
-8. Callers on a noisy line can press 1 for shelters, 2 for storm news or 3 to get ready.
+8. Callers on a noisy line can press 1 for shelters, 2 for storm news, 3 to get ready or 4 to report a need.
 9. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
 10. Coordinators and first responders can ask which areas are worst hit, or how badly one place was damaged, and get a link to the [damage map](#the-damage-map) by text.
 11. If the caller agrees, Twilio texts the details to the number they called from.
@@ -35,9 +35,24 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 - Requests that are not signed by Twilio are refused.
 - At most three texts per call, only to the caller's own number, and only after their own words ask for one or accept the offer.
 
+## Reporting a need, and the coordinator board
+
+A caller can say what their household needs, such as water, medicine, power for medical equipment or a ride to a shelter. The agent asks where they are, how many people there are, and whether anyone is hurt or vulnerable. The request then appears on `/board/`, beside a map, where a team can take it, mark it done or put it back.
+
+- **The server adds a request only after it has read the details back and heard a clear yes.** The AI cannot add one, or say that it has.
+- Callers are told before and after that this is practice, that nobody will be sent, and to call 119 or 110 for real help.
+- Fixed rules set the order, not the AI. Urgent: someone is hurt, or needs rescue, medical care or power for medical equipment. High: medicine, or someone vulnerable needs water, food or a ride. The longest waiting comes first in each group.
+- Once a team takes a request, no other team can take it.
+- The caller can ring back from the same phone and ask what happened to it.
+- No names are asked for. Pins mark the middle of a community, not a home, and the board shows only the last four digits of a phone number.
+- Requests are kept in memory only. They are deleted after a day, or when the server restarts. A caller can have three open at a time.
+- The board opens with an access code, and starts with made-up requests from `data/demo_requests.json`, which reset every six hours.
+
+`get_help_points` says which hospitals are working and where water is given out. The hospitals' names are real; the rest is simulated, in `data/demo_help_points.json`. How to make water safe and avoid illness after a flood comes from the Ministry of Health and Wellness, the Jamaica Information Service and the Western Regional Health Authority, linked in `data/advice.json`. The server says those amounts itself, so the AI cannot misquote one.
+
 ## The damage map
 
-`/damage/` shows western Jamaica before and after Hurricane Melissa, to help coordinators and first responders see where to go first. Drag the divider to compare the pictures, pick a community from the ranked list, and open an aerial close-up of its worst-hit spot with the badly damaged buildings marked. To see it on your own computer, run `npm install` and `npm run map`; it needs no accounts or keys.
+`/damage/` shows western Jamaica before and after Hurricane Melissa, to help coordinators and first responders see where to go first. Drag the divider to compare the pictures, pick a community from the ranked list, and open an aerial close-up of its worst-hit spot with the badly damaged buildings marked. To see it on your own computer, run `npm install` and `npm run map`; it shows the board too, and needs no accounts or keys.
 
 - **The pictures and damage figures are real**, from October and November 2025. They are not part of the simulated drill, and say nothing about a newer storm.
 - The ranking counts buildings that Microsoft's AI for Good Lab judged from the air. "Badly damaged" is our cut-off: at least half of the building's outline looks damaged. It is an estimate, not an inspection.
@@ -57,6 +72,23 @@ npm install
 cp .env.example .env    # add ANTHROPIC_API_KEY
 npm run chat
 ```
+
+While it runs, http://localhost:3000/board/ shows the requests you make, and http://localhost:3000/try/ is the same conversation in a browser. These pages answer only to your own computer, so they need no code.
+
+## Put it online
+
+The server needs one always-running process, because it holds a WebSocket open for each call and keeps the requests in memory. Services that run each web request separately, such as Vercel, do not suit it. On Render, a web service built from the `Dockerfile` works without changes; set its health check to `/health`.
+
+It starts without any settings, and turns each part on as you fill them in:
+
+| Setting | Turns on |
+| --- | --- |
+| none | the start page and the damage map |
+| `ACCESS_CODE` | the coordinator board |
+| `ANTHROPIC_API_KEY` as well | trying the hotline by typing, at `/try/` |
+| the Twilio settings as well | the phone line |
+
+The typing page answers at most 300 messages a day, to protect the Claude credit.
 
 ## Run it on a phone line
 
@@ -94,12 +126,14 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 ## Before real use
 
 - Replace the simulated shelter status and coordinator numbers with a live system run by ODPEM or the municipal corporations.
+- Replace the practice board with the coordinators' own system: named accounts, a record of who did what, a database, and rules for keeping health details. Then callers can be told that someone will see their request.
+- Replace `data/demo_help_points.json` with reports from the Ministry of Health and Wellness and the National Water Commission.
 - Replace the simulated road closures with news from the National Works Agency and the police, and have ODPEM supply each shelter's exact position.
 - Agree with ODPEM on use of its shelter list and who keeps it current. `scripts/import_shelters.py` loads each new season's spreadsheet.
 - The import has 795 shelters, 29 of them listed as alternatives. The spreadsheet's own total is 764, and its parish totals disagree with each other for Portland and St. Elizabeth.
-- Have ODPEM review the advice in `data/advice.json`, which is condensed from the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.
+- Have ODPEM and the Ministry of Health and Wellness review the advice in `data/advice.json` and `src/agent.js`, which is condensed from the sources listed there, including the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.
 - Test with callers who speak Jamaican Patois.
 
 ## License
 
-MIT for the code. The damage map uses open data under its own terms: building damage from [Microsoft AI for Good Lab](https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica) (CC BY 4.0), regrouped here by community; modified Copernicus Sentinel data 2025 in `web/tiles`; and cropped [NOAA emergency response imagery](https://registry.opendata.aws/noaa-eri/) in `web/closeups`, which NOAA does not endorse. [Leaflet](https://leafletjs.com) is BSD-2-Clause. `data/map.json` and the place names in `data/damage.json` are made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+MIT for the code. The damage map uses open data under its own terms: building damage from [Microsoft AI for Good Lab](https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica) (CC BY 4.0), regrouped here by community; modified Copernicus Sentinel data 2025 in `web/tiles`; and cropped [NOAA emergency response imagery](https://registry.opendata.aws/noaa-eri/) in `web/closeups`, which NOAA does not endorse. [Leaflet](https://leafletjs.com) is BSD-2-Clause. Parish outlines in `site/island.json` are simplified from the [Social Development Commission's boundaries](https://data.humdata.org/dataset/cod-ab-jam) (CC BY-IGO). The roads in that file, `data/map.json` and the place names in `data/damage.json` are made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

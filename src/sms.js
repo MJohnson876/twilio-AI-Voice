@@ -1,6 +1,6 @@
 import { advice, shelterData } from './data.js';
 
-const E164 = /^\+[1-9]\d{7,14}$/;
+export const E164 = /^\+[1-9]\d{7,14}$/;
 const MAX_TEXTS_PER_CALL = 3;
 
 // The text is built from our records, never from words the model wrote,
@@ -11,6 +11,15 @@ const STATUS = {
   closed: () => 'CLOSED',
   standby: () => 'Opens only when a storm is near',
   unknown: () => 'We could not check if it is open. Call the coordinator.',
+};
+
+const TITLES = {
+  before: 'Hurricane advice (before):',
+  during: 'Hurricane advice (during):',
+  after: 'Hurricane advice (after):',
+  kit: 'Hurricane kit:',
+  water: 'Making water safe:',
+  illness: 'Staying well after flooding:',
 };
 
 function travelLines(travel) {
@@ -40,8 +49,8 @@ export function buildText({ topic, shelter_ids: ids = [], report }, { data = she
     lines.push(...found.flatMap((s) => shelterLines(s, statusOf, travelTo)));
     if (travelTo) lines.push('Check the radio before you leave. Never drive through flood water. Map: OpenStreetMap.');
     lines.push(`Shelters from ODPEM's ${data.season} list.`);
-  } else if (['before', 'during', 'after', 'kit'].includes(topic)) {
-    lines.push(topic === 'kit' ? 'Hurricane kit:' : `Hurricane advice (${topic}):`);
+  } else if (Object.hasOwn(TITLES, topic)) {
+    lines.push(TITLES[topic]);
     lines.push(...advice[topic].map((a) => `- ${a}`));
   } else if (topic === 'damage_map' && report?.found && mapUrl) {
     lines.push(report.say, `Before and after map: ${mapUrl}${report.page && `#${report.page}`}`, 'Hackathon demo. Pictures are from 2025, not a new storm. Check that roads are open before you travel.');

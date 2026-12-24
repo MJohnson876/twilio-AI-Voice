@@ -6,5 +6,6 @@ RUN npm ci --omit=dev
 COPY src ./src
 COPY data ./data
 COPY web ./web
+COPY site ./site
 USER node
 CMD ["node", "src/index.js"]

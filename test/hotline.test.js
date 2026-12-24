@@ -7,7 +7,10 @@ import WebSocket from 'ws';
 import { Conversation, FALLBACK } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData } from '../src/data.js';
 import { damageData, damageReport } from '../src/damage.js';
+import { demoHelpPoints, helpPoints } from '../src/helppoints.js';
+import { agrees, createRequests, demoRequests, readNeed, TEAMS } from '../src/requests.js';
 import { createHotline } from '../src/server.js';
+import { createSite } from '../src/site.js';
 import { buildText, createTexter } from '../src/sms.js';
 import { createShelterStatus, simulatedStatus } from '../src/status.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
@@ -537,4 +540,144 @@ test('the damage map is served, and nothing outside it', async () => {
   assert.equal((await (await get('/damage/damage.json')).json()).areas.length, damageData.areas.length);
   for (const path of ['leaflet/leaflet.js', 'map.js', 'buildings.json', `closeups/${damageData.areas[0].closeup.file}`]) assert.equal((await get(`/damage/${path}`)).status, 200, path);
   for (const path of ['../package.json', '%2e%2e/package.json', '..%2f.env', 'shelters.json']) assert.equal((await get(`/damage/${path}`)).status, 404, path);
+});
+
+const NEED = { parish: 'St. Elizabeth', community: 'Crawford', landmark: 'near the school', needs: ['drinking_water', 'transport'], people: 3, vulnerable: ['older_person'], injured: false };
+const caller = (script, requests, phone = '+18765550100') => {
+  const { c, client } = talk(script);
+  Object.assign(c, { requests, phone });
+  return { c, client };
+};
+
+test('a request goes on the board only after it is read back and the caller says yes', async () => {
+  const requests = createRequests();
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '[NEED]' }], requests);
+  const heard = await collect(c.respond('We need water and a ride'));
+  assert.equal(heard, "This is a practice line, so nobody will be sent. Here is what I have. 3 people in Crawford, St. Elizabeth, near the school, need drinking water and a ride to a shelter. They include an older person. Shall I put that on the coordinators' practice board, with the last four digits of your number? Please say yes or no.");
+  assert.equal(requests.list().length, 0);
+  assert.match(await collect(c.respond('Yes please')), /^Done. That is number 1 on the practice board. Nobody is being sent. .*1 1 9/);
+  const [saved] = requests.list();
+  assert.deepEqual([saved.community, saved.people, saved.urgency, saved.phone_ending], ['Crawford', 3, 2, '0100']);
+  assert.ok(Array.isArray(saved.at));
+  assert.ok(!JSON.stringify(requests.list()).includes('+1876'));
+  assert.ok(alternates(c.history));
+});
+
+test('anything but a clear yes goes back to the agent, and nothing is added', async () => {
+  for (const words of ['No', 'Yes, but it is four people', 'Is that right?', 'not right', 'yes send help now', 'wait', 'ok what is the number']) assert.ok(!agrees(words), words);
+  for (const words of ['Yes', 'ya man', "Yes, that's right.", 'Okay, put it on the board', 'mm hm, yes', 'go ahead']) assert.ok(agrees(words), words);
+  const requests = createRequests();
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '[NEED]' }, { text: 'What should I change?' }, { text: 'Hello.' }], requests);
+  await collect(c.respond('We need water'));
+  assert.equal(await collect(c.respond('No')), 'What should I change?');
+  await collect(c.respond('Yes')); // answers the new question, not the old one
+  assert.equal(requests.list().length, 0);
+});
+
+test('a request that is missing something is not read back', async () => {
+  const { c } = caller([], createRequests());
+  assert.deepEqual((await c.runTool({ name: 'report_need', input: { parish: 'Hanover', community: ' ', needs: ['gold'], people: 0 } })).missing, ['community', 'needs', 'people']);
+  c.requests = null;
+  await c.runTool({ name: 'report_need', input: NEED });
+  assert.match(c.markers.get('[NEED]'), /cannot take requests/);
+});
+
+test('someone hurt is told to call 119 before anything else', async () => {
+  const { c } = caller([{ tool: 'report_need', input: { ...NEED, injured: true } }, { text: '[NEED]' }], createRequests());
+  assert.match(await collect(c.respond('I cannot get through to them')), /^For real help, call 1 1 9, or 1 1 0/);
+});
+
+test('one caller cannot fill the board, and only their phone can ask about their request', async () => {
+  const requests = createRequests();
+  const { need } = readNeed(NEED);
+  for (const ok of [true, true, true, false]) assert.equal(requests.add(need, '+18765550100').ok, ok);
+  assert.ok(requests.add(need, '+18765550101').ok);
+  const { c } = caller([], requests, '+18765550101');
+  const progress = async () => { await c.runTool({ name: 'check_request', input: {} }); return c.markers.get('[REQUEST]'); };
+  assert.match(await progress(), /number 4, for Crawford, is still waiting/);
+  requests.change(4, 'take', TEAMS[0]);
+  assert.match(await progress(), /taken on the board by Health team.*nobody is being sent/);
+  c.phone = '+18765550102';
+  assert.match(await progress(), /no request from this phone/);
+  c.phone = null;
+  assert.match(await progress(), /number is hidden/);
+});
+
+test('the board lists the most urgent first, and two teams cannot take one request', () => {
+  const requests = createRequests({ demo: demoRequests });
+  const list = requests.list();
+  assert.equal(list.length, demoRequests.length);
+  assert.ok(list.every((r) => r.at && r.demo), 'every made-up place is on the map');
+  assert.deepEqual(list.map((r) => r.urgency), list.map((r) => r.urgency).sort());
+  const { id } = list.find((r) => r.status === 'waiting');
+  assert.ok(requests.change(id, 'take', 'Supply team 1').ok);
+  assert.deepEqual(requests.change(id, 'take', 'Supply team 2'), { ok: false, reason: 'already_changed', status: 'taken', team: 'Supply team 1' });
+  assert.equal(requests.change(id, 'take', '<b>me</b>').reason, 'bad_request');
+  assert.ok(requests.change(id, 'done').ok && requests.change(id, 'put_back').ok);
+});
+
+test("a caller's request is deleted after a day, and the made-up ones start again", () => {
+  let time = 1e12;
+  const requests = createRequests({ demo: demoRequests, now: () => time });
+  requests.add(readNeed(NEED).need, null);
+  requests.change(1, 'take', TEAMS[0]);
+  time += 7 * 3600_000;
+  assert.equal(requests.list().length, demoRequests.length + 1);
+  assert.equal(requests.list().find((r) => r.id === 1).status, 'waiting');
+  time += 24 * 3600_000;
+  assert.equal(requests.list().length, demoRequests.length);
+});
+
+test('hospital and water news is marked as made up, and never guessed', () => {
+  for (const parish of PARISHES) for (const kind of ['hospitals', 'water']) assert.match(helpPoints(demoHelpPoints, { parish, kind }).say, /^In this demo, .*\.$/);
+  assert.match(helpPoints(demoHelpPoints, { parish: 'St. Elizabeth', kind: 'hospitals' }).say, /Black River Hospital is closed .* Mandeville Regional Hospital in Manchester is open/);
+  assert.match(helpPoints(null, { parish: 'St. Elizabeth', kind: 'hospitals' }).say, /cannot check/);
+});
+
+test('bleach amounts are said and texted from our records', async () => {
+  const { c, client } = talk([{ tool: 'get_advice', input: { topic: 'water' } }, { text: '[ADVICE] Shall I text you that?' }]);
+  assert.match(await collect(c.respond('is the water safe?')), /at least one minute.*2 drops of household bleach to each litre.*30 minutes/);
+  assert.ok(!JSON.stringify(client.requests[1].messages).includes('drops'));
+  assert.match(buildText({ topic: 'water' }), /^Making water safe:.*2 drops/s);
+  assert.match(buildText({ topic: 'illness' }), /leptospirosis/);
+});
+
+test('the board and typing page need the access code', async (t) => {
+  const requests = createRequests({ demo: demoRequests });
+  const code = 'a-long-test-code';
+  const chats = [];
+  const startChat = ({ phone, send }) => { chats.push(phone); return { async *respond(text) { await send({ body: 'A text' }); yield `You said ${text}`; } }; };
+  const web = createHotline({ client: fakeClient([]), host, authToken: null, site: createSite({ requests, startChat, code, maxMessagesPerDay: 1 }) });
+  web.listen(0);
+  await once(web, 'listening');
+  t.after(() => web.close());
+  const base = `http://localhost:${web.address().port}`;
+  const post = (path, body, cookie = '', type = 'application/json') => fetch(base + path, { method: 'POST', headers: { 'Content-Type': type, Cookie: cookie }, body: JSON.stringify(body) });
+
+  for (const path of ['/', '/board/', '/try/', '/login/', '/site/board.js', '/site/island.json']) assert.equal((await fetch(base + path)).status, 200, path);
+  assert.equal((await fetch(`${base}/site/../package.json`)).status, 404);
+  assert.equal((await fetch(`${base}/api/requests`)).status, 401);
+  assert.equal((await post('/api/requests', { id: 1, action: 'take', team: TEAMS[0] })).status, 401);
+  assert.equal((await post('/api/call/start', {})).status, 401);
+  assert.equal((await post('/api/login', { code: 'wrong' })).status, 403);
+
+  const login = await post('/api/login', { code });
+  assert.match(login.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const seen = await (await fetch(`${base}/api/requests`, { headers: { Cookie: cookie } })).text();
+  assert.ok(seen.includes('Crawford') && !seen.includes('+1876'));
+  assert.equal((await post('/api/requests', { id: 1, action: 'take', team: TEAMS[0] }, cookie, 'text/plain')).status, 400, 'another site cannot post a form');
+  assert.equal((await post('/api/requests', { id: 1, action: 'take', team: TEAMS[0] }, cookie)).status, 200);
+  assert.equal((await post('/api/requests', { id: 1, action: 'take', team: TEAMS[1] }, cookie)).status, 409);
+
+  assert.equal((await post('/api/call/say', { text: 'hi' }, cookie)).status, 409);
+  await post('/api/call/start', {}, cookie);
+  assert.match(chats[0], /^\+187655501\d\d$/);
+  assert.deepEqual(await (await post('/api/call/say', { text: 'hi' }, cookie)).json(), { reply: 'You said hi', texts: ['A text'] });
+  assert.equal((await post('/api/call/say', { text: 'hi' }, cookie)).status, 429);
+
+  // With no Twilio settings the phone line must refuse everyone.
+  assert.equal((await fetch(`${base}/voice`, { method: 'POST', body: '' })).status, 403);
+  for (let i = 0; i < 30; i += 1) await post('/api/login', { code: 'wrong' });
+  assert.equal((await post('/api/login', { code })).status, 429);
 });

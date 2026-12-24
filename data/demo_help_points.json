@@ -1,0 +1,26 @@
+{
+  "note": "SIMULATED. The hospitals are real public hospitals, but which are working, and where water is given out, is made up for the demo.",
+  "source_of_names": "https://www.moh.gov.jm/wp-content/uploads/2023/07/Primary-Secondary-Care-Model-for-Jamaica-Print-Ready.pdf",
+  "if_closed": {"St. Elizabeth": ["Mandeville Regional Hospital", "Manchester"]},
+  "hospitals": [
+    {"parish": "Kingston", "name": "Kingston Public Hospital", "status": "open"},
+    {"parish": "St. Andrew", "name": "University Hospital of the West Indies", "status": "open"},
+    {"parish": "St. Thomas", "name": "Princess Margaret Hospital", "status": "open"},
+    {"parish": "Portland", "name": "Port Antonio Hospital", "status": "open"},
+    {"parish": "St. Mary", "name": "Annotto Bay Hospital", "status": "open"},
+    {"parish": "St. Mary", "name": "Port Maria Hospital", "status": "emergencies"},
+    {"parish": "St. Ann", "name": "St. Ann's Bay Regional Hospital", "status": "open"},
+    {"parish": "Trelawny", "name": "Falmouth Public General Hospital", "status": "emergencies"},
+    {"parish": "St. James", "name": "Cornwall Regional Hospital", "status": "emergencies"},
+    {"parish": "Hanover", "name": "Noel Holmes Hospital", "status": "emergencies"},
+    {"parish": "Westmoreland", "name": "Savanna-la-Mar Public General Hospital", "status": "emergencies"},
+    {"parish": "St. Elizabeth", "name": "Black River Hospital", "status": "closed"},
+    {"parish": "Manchester", "name": "Mandeville Regional Hospital", "status": "open"},
+    {"parish": "Manchester", "name": "Percy Junor Hospital", "status": "open"},
+    {"parish": "Clarendon", "name": "May Pen Hospital", "status": "open"},
+    {"parish": "Clarendon", "name": "Lionel Town Hospital", "status": "open"},
+    {"parish": "St. Catherine", "name": "Spanish Town Hospital", "status": "open"},
+    {"parish": "St. Catherine", "name": "Linstead Public General Hospital", "status": "open"}
+  ],
+  "water": {"Westmoreland": ["Savanna-la-Mar", "Darliston"], "St. Elizabeth": ["Black River", "Santa Cruz"], "St. James": ["Montego Bay"], "Hanover": ["Lucea"], "Trelawny": ["Falmouth"], "Manchester": ["Mandeville"]}
+}

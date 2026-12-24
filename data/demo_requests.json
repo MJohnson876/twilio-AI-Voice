@@ -1,0 +1,13 @@
+{
+  "note": "SIMULATED. Made-up requests for the practice board. No person or household here is real.",
+  "requests": [
+    {"parish": "St. Elizabeth", "community": "Crawford", "landmark": "near the primary school", "needs": ["medicine", "drinking_water"], "people": 3, "vulnerable": ["older_person", "needs_daily_medicine"], "injured": false, "phone": "+18765550110", "minutes_ago": 95},
+    {"parish": "Westmoreland", "community": "Whithorn", "landmark": "", "needs": ["power_for_medical_equipment"], "people": 2, "vulnerable": ["older_person", "disabled_person"], "injured": false, "phone": "+18765550111", "minutes_ago": 40},
+    {"parish": "St. James", "community": "Pitfour", "landmark": "by the community centre", "needs": ["transport"], "people": 5, "vulnerable": ["baby_or_young_child", "pregnant"], "injured": false, "phone": "+18765550112", "minutes_ago": 70},
+    {"parish": "St. Elizabeth", "community": "Black River", "landmark": "off High Street", "needs": ["medical_care"], "people": 1, "vulnerable": [], "injured": true, "phone": "+18765550113", "minutes_ago": 20, "status": "taken", "team": "Health team", "changed_minutes_ago": 12},
+    {"parish": "Westmoreland", "community": "Darliston", "landmark": "", "needs": ["food", "drinking_water"], "people": 12, "vulnerable": ["baby_or_young_child"], "injured": false, "phone": "+18765550114", "minutes_ago": 160, "status": "taken", "team": "Supply team 1", "changed_minutes_ago": 60},
+    {"parish": "Westmoreland", "community": "Petersfield", "landmark": "beside the church", "needs": ["drinking_water"], "people": 4, "vulnerable": [], "injured": false, "phone": "+18765550115", "minutes_ago": 130},
+    {"parish": "Hanover", "community": "Lucea", "landmark": "", "needs": ["supplies"], "people": 6, "vulnerable": [], "injured": false, "phone": "+18765550116", "minutes_ago": 55},
+    {"parish": "St. Elizabeth", "community": "Santa Cruz", "landmark": "", "needs": ["transport"], "people": 2, "vulnerable": ["disabled_person"], "injured": false, "phone": "+18765550117", "minutes_ago": 210, "status": "done", "team": "Transport team 1", "changed_minutes_ago": 90}
+  ]
+}

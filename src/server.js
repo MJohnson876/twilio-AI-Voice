@@ -3,7 +3,7 @@ import twilio from 'twilio';
 import { WebSocketServer } from 'ws';
 import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, ONE_MOMENT, STILL_THERE } from './agent.js';
 import { PARISHES } from './data.js';
-import { createTexter } from './sms.js';
+import { createTexter, E164 } from './sms.js';
 import { serveMap } from './web.js';
 
 const MAX_BODY = 64 * 1024;
@@ -35,15 +35,17 @@ export function buildTwiml(host) {
   return response.toString();
 }
 
-export function createHotline({ client, model, host, authToken, send, stormStatus, shelterStatus, travel, incidents, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
+export function createHotline({ client, model, host, authToken, send, stormStatus, shelterStatus, travel, incidents, points, requests, site, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
+  // Without a token anyone could sign a request, so the phone line is off.
   const signed = (req, url, params) =>
-    twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
+    Boolean(authToken) && twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
 
   const server = createServer(async (req, res) => {
     const reply = (status, type, body) => res.writeHead(status, { 'Content-Type': type }).end(body);
     try {
       if (req.method === 'GET' && req.url === '/health') return reply(200, 'text/plain', 'ok');
       if (await serveMap(req, res)) return undefined;
+      if (await site?.(req, res)) return undefined;
       if (req.method !== 'POST' || !['/voice', '/ended'].includes(req.url)) return reply(404, 'text/plain', 'Not found');
       const params = await readForm(req);
       if (!signed(req, `https://${host}${req.url}`, params)) return reply(403, 'text/plain', 'Bad signature');
@@ -60,6 +62,7 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       return reply(200, 'text/xml', end.toString());
     } catch (err) {
       console.error('Request failed:', err.message);
+      if (res.headersSent) return res.end();
       return reply(400, 'text/plain', 'Bad request');
     }
   });
@@ -70,12 +73,12 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, mapUrl: `https://${host}/damage/`, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, mapUrl: `https://${host}/damage/`, stormStatus, shelterStatus, travel, incidents, points, requests, silence, slowReplyMs }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }) {
+function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatus, travel, incidents, points, requests, silence, slowReplyMs }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
@@ -143,6 +146,9 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
         shelterStatus,
         travel,
         incidents,
+        points,
+        requests,
+        phone: E164.test(msg.from ?? '') ? msg.from : null,
       });
       stormStatus?.(); // fetch now, so the first storm question is not slow
       waitForCaller(GREETING.length);

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/site/site.css">
+<title>Coordinator board</title>
+<link rel="stylesheet" href="/damage/leaflet/leaflet.css">
+</head>
+<body>
+<main class="board">
+  <section id="side">
+    <nav><a href="/">Start</a><a href="/board/" aria-current="page">Board</a><a href="/damage/">Damage map</a><a href="/try/" target="_blank">Try a call</a></nav>
+    <h1>Who needs help</h1>
+    <p class="notice"><strong>Practice only.</strong> Nobody is sent from this board. The first requests listed are made up, and callers are told that this is a demonstration.</p>
+    <div id="team-row"><label for="team">You are</label><select id="team"></select></div>
+    <p id="problem" role="alert"></p>
+    <div id="tabs">
+      <button type="button" data-status="waiting" aria-pressed="true">Waiting</button>
+      <button type="button" data-status="taken" aria-pressed="false">Taken</button>
+      <button type="button" data-status="done" aria-pressed="false">Done</button>
+    </div>
+    <ul id="list"></ul>
+    <p id="empty" hidden></p>
+    <footer class="soft">
+      <p><strong>Urgent</strong> means someone is hurt, or needs rescue, medical care or power for medical equipment. <strong>High</strong> means they need medicine, or someone vulnerable needs water, food or a ride. The longest waiting comes first in each group. The rules are fixed; the AI does not decide the order.</p>
+      <p>Pins mark the middle of a community, not a home. Only the last four digits of a phone number are shown. A caller's request is deleted after a day, or when the server restarts.</p>
+      <p>Grey circles: buildings badly damaged by Hurricane Melissa in 2025, <a href="https://data.humdata.org/dataset/hurricane-melissa-building-damage-assessment-in-jamaica">Microsoft AI for Good Lab</a>, CC BY, seen in parts of the west only. Parishes: <a href="https://data.humdata.org/dataset/cod-ab-jam">Social Development Commission</a>, CC BY-IGO, simplified. Roads: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+    </footer>
+  </section>
+  <section id="map" aria-label="Map of requests"></section>
+</main>
+<p id="news" class="soft" aria-live="polite" style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden"></p>
+<script src="/damage/leaflet/leaflet.js"></script>
+<script src="/site/board.js"></script>
+</body>
+</html>

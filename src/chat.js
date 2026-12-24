@@ -1,26 +1,20 @@
 // Try the conversation by typing. Needs only ANTHROPIC_API_KEY; texts are printed, not sent.
 import { createInterface } from 'node:readline/promises';
-import Anthropic from '@anthropic-ai/sdk';
-import { Conversation, GREETING } from './agent.js';
-import { demoEvent, model, requireEnv, stormFeed } from './env.js';
-import { createTexter } from './sms.js';
-import { createShelterStatus } from './status.js';
-import { createStormWatch } from './storms.js';
-import { createTravel, simulatedIncidents } from './travel.js';
+import { GREETING } from './agent.js';
+import { requireEnv } from './env.js';
+import { localUrl, startLocal } from './local.js';
+import { chatStarter } from './setup.js';
 
 requireEnv('ANTHROPIC_API_KEY');
 const send = async ({ body }) => console.log(`\n--- text message ---\n${body}\n--------------------`);
-const incidents = demoEvent ? simulatedIncidents : null;
-const stormStatus = createStormWatch({ url: stormFeed });
-const shelterStatus = createShelterStatus({ stormStatus, demoEvent });
-const conversation = new Conversation({
-  client: new Anthropic(),
-  model,
-  sendText: createTexter({ to: '+18765550100', send, shelterStatus, mapUrl: 'http://localhost:3000/damage/' }),
-  stormStatus,
-  shelterStatus,
-  travel: createTravel({ incidents }),
-  incidents,
+const conversation = chatStarter(`${localUrl}/damage/`)({ phone: '+18765550100', send });
+
+// The board has to run here too, because requests are kept in this program's memory.
+await new Promise((done) => {
+  startLocal(
+    () => { console.log(`Requests you make appear on the board: ${localUrl}/board/`); done(); },
+    (err) => { console.log(`The board could not start (${err.code}). Is something else using that port?`); done(); },
+  );
 });
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });

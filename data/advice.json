@@ -1,7 +1,13 @@
 {
   "sources": [
     "https://jis.gov.jm/information/tips/hurricane-tips/",
-    "https://www.odpem.org.jm/family-disaster-preparedness-tips/"
+    "https://www.odpem.org.jm/family-disaster-preparedness-tips/",
+    "https://www.moh.gov.jm/safety-tips-after-flood-rains/",
+    "https://jis.gov.jm/householders-urged-to-purify-stored-water/",
+    "https://jis.gov.jm/?p=359156",
+    "https://jis.gov.jm/japhi-urges-extreme-caution-in-wake-of-hurricane-melissa/",
+    "https://www.wrha.gov.jm/wp-content/uploads/2026/01/Press-Release-Leptospirosis.pdf",
+    "https://www.moh.gov.jm/wp-content/uploads/2024/07/MOHW-PSA-Leptospirosis-Precaution_4July-2024.pdf"
   ],
   "before": [
     "Check the roof, shutters and latches, and repair what you can.",
@@ -34,5 +40,22 @@
     "First aid supplies",
     "Raincoat and boots",
     "Plastic bags to keep things dry"
+  ],
+  "water": [
+    "Boil water at a full boil for at least 1 minute, then cover it and let it cool.",
+    "Or use household bleach with 3 to 5 percent chlorine. Mix well and wait 30 minutes before use.",
+    "For 1 litre, add 2 drops of bleach. For 20 litres, add half a teaspoon.",
+    "Treat water for drinking, cooking, making ice, and washing dishes, fruit and vegetables.",
+    "Store water in clean, tightly covered containers that never held chemicals.",
+    "Throw away food that flood water touched.",
+    "Ministry of Health and Wellness: 888-663-5683"
+  ],
+  "illness": [
+    "Stay out of flood water, and keep children out of it. It can carry leptospirosis.",
+    "Wear water boots or closed shoes, and gloves when cleaning up. Then wash your hands with soap.",
+    "If you get a cut or a nail stick, clean it with soap and clean water and get medical care right away. Tetanus can get in.",
+    "Leptospirosis starts with fever and can feel like the flu. Get medical care if this happens after flooding.",
+    "Painful muscle spasms can be tetanus. Get medical care right away.",
+    "Ministry of Health and Wellness: 888-663-5683"
   ]
 }

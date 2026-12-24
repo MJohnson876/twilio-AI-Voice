@@ -1,8 +1,7 @@
-// Look at the damage map on this computer. Needs no accounts or keys.
-import { createServer } from 'node:http';
-import { serveMap } from './web.js';
+// Look at the web pages on this computer. Needs no accounts or keys, except to try the hotline by typing.
+import { localUrl, startLocal } from './local.js';
 
-const port = process.env.PORT || 3000;
-createServer(async (req, res) => {
-  if (!(await serveMap(req, res))) res.writeHead(404).end('Not found');
-}).listen(port, '127.0.0.1', () => console.log(`Damage map: http://localhost:${port}/damage/`));
+startLocal(
+  () => console.log(`Coordinator board: ${localUrl}/board/\nDamage map: ${localUrl}/damage/\nTry the hotline by typing: ${localUrl}/try/`),
+  (err) => { console.error(`Could not start: ${err.message}`); process.exit(1); },
+);
