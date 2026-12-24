@@ -57,6 +57,17 @@ A caller who reports a tsunami first hears "go to high ground now, on foot if yo
 - A road is only named if no part of it is nearer the sea than where the caller starts.
 - **These are estimates, not official evacuation routes**, and callers are told so. We found no published evacuation map for the whole island. The check does not know about bridges, rivers or fallen buildings.
 
+## Direct lines for police and fire stations
+
+119 and 110 always come first. If the caller has said where they are, the server then adds the direct lines of a police and a fire station in that parish, once in a call, and again if they cannot get through or ask. Texts have them too.
+
+- **These are real numbers, so please do not call them to test.** The made-up numbers in this project all contain 555.
+- A phone call does not show where it comes from, so the station is chosen from the parish and community the caller names. It is the closest one on our list in that parish, or the parish's main one.
+- `data/stations.json` has 19 police and 28 fire numbers, each with the pages it was read from on December 24, 2026. Police numbers come from notices by the Jamaica Constabulary Force or the Jamaica Information Service, a United Nations sheet and news reports, and fire numbers from the Jamaica Fire Brigade and two directories. Numbers that the sources disagree on were left out.
+- **There is no direct police line for Westmoreland**, because the notices from there give different numbers. Callers there get the fire station only.
+- None of the numbers was called to check it. Have the police and the fire brigade confirm the list before real use.
+- The server says the numbers, never the AI, and any other station number the AI writes is dropped. They are left out while a tsunami is possible, because the caller must move first.
+
 ## Reporting a need, and the coordinator board
 
 A caller can say what their household needs, such as water, medicine, power for medical equipment or a ride to a shelter. The agent asks where they are, how many people there are, and whether anyone is hurt or vulnerable. The request then appears on `/board/`, beside a map, where a team can take it, mark it done or put it back.

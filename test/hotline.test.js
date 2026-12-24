@@ -16,6 +16,7 @@ import { agrees, createRequests, demoRequests, readNeed, TEAMS } from '../src/re
 import { createHotline } from '../src/server.js';
 import { createSite } from '../src/site.js';
 import { buildText, createTexter } from '../src/sms.js';
+import { stations, stationsFor, wantsLine, writeLines } from '../src/stations.js';
 import { createShelterStatus, simulatedStatus } from '../src/status.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
 import { createTravel, findPlace, simulatedIncidents } from '../src/travel.js';
@@ -61,6 +62,9 @@ const talk = (script, sendText = async () => ({ ok: true })) => {
   return { client, c: new Conversation({ client, model: 'test', sendText }) };
 };
 const alternates = (history) => history.every((m, i) => m.role === (i % 2 ? 'assistant' : 'user'));
+
+const LINES_FOR_MAY_PEN = 'If you cannot get through, try the station. For May Pen police, call 8 7 6, 9 8 6, 2 2 0 8. For May Pen fire station, call 8 7 6, 9 8 6, 2 1 9 2. If nobody answers there, call 1 1 9 or 1 1 0 again.';
+const LINES_FOR_BLACK_RIVER = 'If you cannot get through, try the station. For Black River police, call 8 7 6, 9 6 5, 2 2 3 2. For Black River fire station, call 8 7 6, 9 6 5, 2 2 2 2. If nobody answers there, call 1 1 9 or 1 1 0 again.';
 
 test('parish names match however they are written', () => {
   assert.equal(matchParish('saint elizabeth'), 'St. Elizabeth');
@@ -620,7 +624,7 @@ test('a request waits for its yes through other answers, then is left off', asyn
 test('danger comes before a waiting request, and the request is still asked about later', async () => {
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Please hang up now and call 1 1 9, or 1 1 0.' }, { text: 'I am sorry.' }], createRequests());
   await collect(c.respond('We need water'));
-  assert.equal(await collect(c.respond('the water is rising')), 'Please hang up now and call 1 1 9, or 1 1 0.');
+  assert.equal(await collect(c.respond('the water is rising')), `Please hang up now and call 1 1 9, or 1 1 0. ${LINES_FOR_BLACK_RIVER}`);
   assert.match(await collect(c.respond('I called them')), /1 1 9, or 1 1 0.*Shall I add it/);
 });
 
@@ -642,7 +646,7 @@ test('when someone is hurt, every reply has the numbers and none hints that help
     { text: 'Please say yes, or call 1 1 9 or 1 1 0.' },
   ], createRequests());
   await collect(c.respond('my brother is bleeding'));
-  assert.equal(await collect(c.respond('I cannot get through')), 'I am sorry. For real help, call 1 1 9, or 1 1 0 for fire or ambulance. Your request is not on the practice board yet. Shall I add it? Please say yes or no.');
+  assert.equal(await collect(c.respond('I cannot get through')), `${LINES_FOR_BLACK_RIVER} I am sorry. Your request is not on the practice board yet. Shall I add it? Please say yes or no.`);
   assert.match(await collect(c.respond('just him')), /1 1 0\. Your request is not on the practice board yet/);
   const fine = talk([{ text: 'Nobody can be sent, so no help is coming from this line. The coordinator can help you get there. Stay inside until the storm passes.' }]).c;
   assert.match(await collect(fine.respond('hi')), /^Nobody.*storm passes\.$/);
@@ -964,7 +968,7 @@ test('asked about a waiting request in an emergency, we say it is not on the boa
   const hangUp = 'Please hang up now and call 1 1 9, or 1 1 0.';
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: hangUp }, { text: hangUp }], createRequests());
   await collect(c.respond('We need water'));
-  assert.equal(await collect(c.respond('my baby is sick')), hangUp);
+  assert.equal(await collect(c.respond('my baby is sick')), `${hangUp} ${LINES_FOR_BLACK_RIVER}`);
   assert.match(await collect(c.respond('did you add it?')), /Your request is not on the practice board yet\.$/);
 });
 
@@ -1269,4 +1273,87 @@ test('how high a place is can be asked before any danger', async () => {
   assert.match(await collect(c.respond('If a tsunami came to Port Antonio, where would I go?')), /^By satellite heights, parts of Port Antonio are low.* From Port Antonio, go south.*only for a tsunami/);
   assert.equal(c.tsunami, false);
   assert.match(buildText({ topic: 'tsunami', way: wayUp(groundAt('Portland', 'Port Antonio')) }), /From Port Antonio, go south/);
+});
+
+const HANG_UP_NOW = 'Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help.';
+
+test('every direct line is a full number with its sources, and each parish has one main station of a kind', () => {
+  for (const s of stations) {
+    assert.match(s.phone, /^876-[2-9]\d\d-\d{4}$/);
+    assert.notEqual(s.phone.slice(4, 7), '555');
+    assert.ok(s.sources.length >= 2 && s.sources.every((u) => u.startsWith('https://')), s.town);
+    assert.ok(s.at.length === 2, s.town);
+  }
+  assert.equal(new Set(stations.map((s) => s.phone)).size, stations.length);
+  for (const parish of PARISHES) {
+    assert.deepEqual(stationsFor({ parish }).map((s) => s.service), parish === 'Westmoreland' ? ['fire'] : ['police', 'fire'], parish);
+  }
+});
+
+test('the station is the closest one in the parish the caller named', () => {
+  const towns = (parish, community) => stationsFor({ parish, community }).map((s) => s.town);
+  assert.deepEqual(towns('Clarendon'), ['May Pen', 'May Pen']);
+  assert.deepEqual(towns('St. Mary', 'Annotto Bay'), ['Annotto Bay', 'Annotto Bay']);
+  assert.deepEqual(towns('St. Catherine', 'Portmore')[0], 'Portmore');
+  assert.deepEqual(towns('St. Andrew', 'Half Way Tree'), ['Half Way Tree', 'Half Way Tree']);
+  assert.deepEqual(towns('Westmoreland', 'Negril'), ['Negril']);
+  assert.deepEqual(towns('Clarendon', 'Nowhere at all'), ['May Pen', 'May Pen']);
+  assert.deepEqual([towns('Miami'), stationsFor()], [[], []]);
+});
+
+test('direct lines follow 119 and 110 once the caller has said where they are', async () => {
+  const { c } = talk([{ text: HANG_UP_NOW }, { text: HANG_UP_NOW }]);
+  const said = await collect(c.respond('My brother is trapped, we are in May Pen Clarendon'));
+  assert.equal(said, `${HANG_UP_NOW} ${LINES_FOR_MAY_PEN}`);
+  assert.match(c.history.at(-1).content.at(-1).text, /\[LINES\]$/);
+  assert.doesNotMatch(JSON.stringify(c.history), /2 2 0 8/);
+  assert.doesNotMatch(await collect(c.respond('He is still trapped')), /2 2 0 8/);
+});
+
+test('with no place there is no direct line, and it comes when they name one', async () => {
+  const { c } = talk([{ text: HANG_UP_NOW }, { text: HANG_UP_NOW }]);
+  assert.equal(await collect(c.respond('My brother is trapped')), HANG_UP_NOW);
+  assert.match(await collect(c.respond('We are in May Pen')), /2 2 0 8/);
+});
+
+test('a caller who cannot get through hears the direct lines again', async () => {
+  const { c } = talk([{ text: HANG_UP_NOW }, { text: 'How many people need help?' }]);
+  await collect(c.respond('My brother is trapped in May Pen'));
+  assert.equal(await collect(c.respond('Nobody is answering')), `${LINES_FOR_MAY_PEN} How many people need help?`);
+});
+
+test('a caller who asks for a station number gets it from our list, or is asked where they are', async () => {
+  const { c, client } = talk([]);
+  assert.match(await collect(c.respond('What is the number for the police station?')), /^Call 1 1 9 for the police, .* Which parish and community are you in\?$/);
+  const said = await collect(c.respond('May Pen'));
+  assert.match(said, /^Call 1 1 9 .* May Pen police, call 8 7 6, 9 8 6, 2 2 0 8\. If nobody answers there, call 1 1 9 again\.$/);
+  assert.match(await collect(c.respond('and the phone number for the police in Negril Westmoreland')), /no direct police line for Westmoreland/);
+  assert.equal(client.requests.length, 0);
+  assert.ok(alternates(c.history));
+});
+
+test('a fire brings the fire station line, and a tsunami brings none', async () => {
+  const fire = talk([]).c;
+  await collect(fire.respond('What is the number for the police in Christiana Manchester'));
+  assert.match(await collect(fire.respond('My house is on fire')), /1 1 0 for the fire brigade.*Christiana fire station, call 8 7 6, 9 6 4, 2 4 4 4\. If nobody answers there, call 1 1 0 again\.$/);
+  const wave = talk([]).c;
+  assert.doesNotMatch(await collect(wave.respond('There is a tsunami coming, I am in Annotto Bay St Mary')), /try the station/);
+});
+
+test('the model cannot read out a station number of its own', async () => {
+  const { c } = talk([{ text: 'The station is at 8 7 6, 9 8 6, 1 1 1 1. Stay safe.' }, { text: 'The coordinator is at 8 7 6, 5 5 5, 0 1 1 1.' }]);
+  assert.doesNotMatch(await collect(c.respond('hello there')), /9 8 6/);
+  assert.match(await collect(c.respond('and the coordinator')), /5 5 5, 0 1 1 1/);
+});
+
+test('texts end with the direct lines for the caller, when there are any', () => {
+  const lines = writeLines(stationsFor({ parish: 'Clarendon', community: 'May Pen' }));
+  assert.match(buildText({ topic: 'kit', lines }), /110 fire\/ambulance\.\nIf you cannot get through: May Pen police 876-986-2208, May Pen fire station 876-986-2192\. Emergencies only\.$/);
+  assert.match(buildText({ topic: 'kit', lines: writeLines([]) }), /110 fire\/ambulance\.$/);
+});
+
+test('words about police or fire that do not ask for a number are left to the model', () => {
+  for (const words of ['the police station is flooded', 'the phone lines are down at the police station', 'number for the shelter coordinator', 'my house is on fire']) assert.equal(wantsLine(words), null, words);
+  assert.equal(wantsLine('mi need di fire station number'), 'fire');
+  assert.equal(wantsLine('give me the number for police and fire'), 'both');
 });

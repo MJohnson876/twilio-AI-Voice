@@ -7,6 +7,7 @@ import {
 import { aboutPlace, groundAt, placeIn, shelterUp, wayUp } from './heights.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
+import { sayLines, stationsFor, wantsLine, writeLines } from './stations.js';
 import { NOT_SAFE, roadNews } from './travel.js';
 
 export const GREETING =
@@ -106,6 +107,7 @@ Safety rules, which come before everything else:
   - If the caller asks what happened to their request, call check_request and write [REQUEST] as a sentence of its own.
 - If the caller asks which hospitals are working or where to get water, call get_help_points and write [POINTS] as a sentence of its own. Never name a hospital or a water point yourself.
 - For how to make water safe, or illness after flooding, call get_advice with water or illness. The water advice has the amounts of bleach for a litre and for a bucket, so use it for any question about how much. If the caller says how strong their bleach is, call it again, and never judge a strength yourself. Add nothing to it. Never say an amount of bleach or a boiling time yourself.
+- If the caller asks for the number of a police or fire station, write [LINES] as a sentence of its own. The phone system says the emergency numbers and any direct line it has. It also adds direct lines after 1 1 9 by itself, where your earlier turn shows [LINES]. Those are real. Never say a station's number yourself.
 - Apart from the request, you cannot call or contact anyone for the caller, so never offer to.
 - Do not give medical advice beyond get_advice, calling 1 1 0 or going to a clinic.
 
@@ -269,7 +271,13 @@ const QUAKE_NEWS = '[QUAKE NEWS]';
 const textKey = ({ topic, shelter_ids: ids = [] }) => JSON.stringify([topic, ids]);
 const TEXT_OFFER = /\b(text|send)\b[^.?!]*\?\s*$/i;
 const TEXT_IT = /^((yes|yeah|yeh|ya|ok|okay|sure|please|can you|could you) )*(text|send) (me |mi )?(it|that|them|those|the details)( to (me|mi|my phone))?( please)?( thanks| thank you)?$/;
+const PLACED = new Set(['find_shelters', 'find_high_ground', 'report_need']);
 const NOT_TEXTED = new Set(['get_storm_status', 'get_earthquake_news', 'get_road_news', 'get_help_points']);
+const LINES = '[LINES]';
+const EMERGENCY_FIRST = 'Call 1 1 9 for the police, or 1 1 0 for fire or ambulance.';
+const WHICH_STATION = 'I may also have the direct line of a station near you. Which parish and community are you in?';
+const ANOTHER_LINE = /\b8\W*7\W*6\b(?!\W*5\W*5\W*5\b)/; // only the made-up coordinator numbers are the model's to read
+const TRIED_EMERGENCY = /1\W?1\W?[0129]|\b(police|fire|ambulance|emergency)\b/i;
 const NOBODY_SENT = 'Nobody can be sent from this line.';
 const TEXT_SENT = 'I have sent it to your phone. Do you need anything else?';
 // Not a question, or a yes to it would be taken as a yes to the request.
@@ -304,6 +312,9 @@ export class Conversation {
     this.cautioned = false; // and they have heard so
     this.tsunami = false; // they were told to go to high ground
     this.parish = null; // the last one they named
+    this.place = null; // the parish and community we go by for a station's direct line
+    this.linesSaid = new Set(); // the direct lines they have heard
+    this.askedStation = null; // we asked where they are, for this kind of station
     this.ground = null; // the ground where they said they are
     this.upThere = false; // they say they are on high ground
     this.asksHigh = false; // we asked where, for a shelter on high ground
@@ -367,6 +378,7 @@ export class Conversation {
 
   async runTool({ name, input }) {
     if (NOT_TEXTED.has(name)) this.toText = null; // or a yes would send something older
+    if (PLACED.has(name)) this.#isAt(input);
     if (name === 'find_shelters') {
       if (this.tsunami) {
         await this.#lookUp(input.parish, [input.starting_point, input.community], true);
@@ -427,7 +439,7 @@ export class Conversation {
       if (!this.#agreedToText()) return { ok: false, reason: this.texted.has(wanted) ? 'already_sent' : 'ask_first' };
       const { parish, community, startingPoint } = this.lastSearch ?? {};
       const from = community && drivesFrom(this.travel, parish, startingPoint, community);
-      const sent = await this.sendText({ ...input, report: this.lastReport, doubt: this.doubt, way: this.ground && [wayUp(this.ground), this.shelterSaid].filter(Boolean).join('\n') }, from?.place ? from.to : undefined);
+      const sent = await this.sendText({ ...input, report: this.lastReport, doubt: this.doubt, lines: writeLines(stationsFor(this.place ?? undefined)), way: this.ground && [wayUp(this.ground), this.shelterSaid].filter(Boolean).join('\n') }, from?.place ? from.to : undefined);
       if (sent.ok) {
         this.offeredText = false;
         this.texted.add(wanted);
@@ -435,6 +447,32 @@ export class Conversation {
       return sent;
     }
     return { error: 'unknown_tool' };
+  }
+
+  /** Where the caller is, as far as we know. A parish alone does not replace a community in it. */
+  #isAt({ parish, community }) {
+    if (parish && (community || parish !== this.place?.parish)) this.place = { parish, community };
+  }
+
+  /** Direct lines to say after 119 and 110, once in a call unless the caller asks or cannot get through. */
+  #directLines({ service, again = false } = {}) {
+    if (this.tsunami) return ''; // they must move, and stations by the sea may be empty
+    const found = stationsFor(this.place ?? undefined, service).filter((s) => again || !this.linesSaid.has(s.phone));
+    for (const s of found) this.linesSaid.add(s.phone);
+    return sayLines(found);
+  }
+
+  /** The answer to a caller who asks for a station's number. */
+  #stationNumber(service) {
+    const only = service === 'both' ? undefined : service;
+    if (!this.place) {
+      this.askedStation = service;
+      return `${EMERGENCY_FIRST} ${WHICH_STATION}`;
+    }
+    const found = stationsFor(this.place, only);
+    const missing = ['police', 'fire'].filter((s) => (!only || s === only) && !found.some((f) => f.service === s));
+    const none = missing.length ? `I have no direct ${missing.join(' or ')} line for ${this.place.parish} that I can be sure of.` : '';
+    return [EMERGENCY_FIRST, this.#directLines({ service: only, again: true }), none].filter(Boolean).join(' ');
   }
 
   /** Holds what to say about high ground, for the marker. */
@@ -454,6 +492,13 @@ export class Conversation {
     const shelter = shelterUp(ground, await this.shelterStatus?.());
     if (shelter) this.shelterSaid = shelter.say;
     return `${shelter?.say ?? `I know of no open shelter on high ground near ${ground.name}.`} ${HIGH_GROUND_CAN_FLOOD}`;
+  }
+
+  /** The direct lines that go with what was just said, if it gave the emergency numbers. */
+  #linesAfter(reply, ending) {
+    if (/\[LINES\]/.test(reply)) return '';
+    if (/1 1 9/.test(reply + ending)) return this.#directLines();
+    return /\[ADVICE( fire)?\]/.test(reply) && this.topic === 'fire' ? this.#directLines({ service: 'fire' }) : '';
   }
 
   /** What to say to someone who has been told to go to high ground: the way, then a shelter if they want one. */
@@ -593,6 +638,7 @@ export class Conversation {
     if (TOPICS.includes(topic)) return this.#sayAdvice(topic);
     // If the model writes this itself, ask again, or say what is really on the board.
     if (RECORDS.includes(marker)) return this.need ? '' : this.#progress();
+    if (marker === LINES) return this.#stationNumber('both');
     if (marker === NEED) return ''; // said at the end of the turn, because the model may write it too early
     const say = this.markers.get(marker);
     if (!say) {
@@ -633,6 +679,7 @@ export class Conversation {
           continue;
         }
         if (this.tsunami && this.toldThisTurn) continue; // nothing may follow the advice to go to high ground, least of all a shelter
+        if (ANOTHER_LINE.test(sentence)) continue; // a wrong number costs time
         if (ABOUT_THE_SYSTEM.test(sentence) || OWN_ADVICE.test(sentence)) continue;
         kept.push(sentence);
         ready += sentence.replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayMarker(marker)).replace(/\s+/g, ' ');
@@ -698,7 +745,10 @@ export class Conversation {
     }
     // The place in their own words, so that the way to high ground does not wait for the model.
     const said = placeIn(userText, this.parish);
-    if (said?.parish) this.parish = said.parish;
+    if (said?.parish) {
+      this.parish = said.parish;
+      this.#isAt(said);
+    }
     const ground = said?.community ? groundAt(said.parish, said.community) : null;
     if (ground && !SOMEONE_ELSE.test(words)) {
       if (ground.name !== this.ground?.name) this.shelterSaid = null;
@@ -729,6 +779,9 @@ export class Conversation {
       this.askedWhere = true;
       urgent = { topic: 'tsunami', say: `Keep going, away from the sea. Which community or town in ${said.parish} are you in?` };
     } else if (wantsWay) urgent = { ...urgent, topic: 'tsunami', say: await this.#wayNow(this.ground, wantsShelter) };
+    const station = wantsLine(words) ?? (said && words.split(' ').length <= MAX_ANSWER_WORDS ? this.askedStation : null);
+    this.askedStation = null;
+    if (!urgent && station && !this.tsunami) urgent = { say: this.#stationNumber(station), text: this.toText?.topic, record: LINES };
     this.now = urgent?.now ?? (!urgent && /n't\b|\b(not|still)\b/.test(words) ? this.now : null); // "it has not stopped"
     if (urgent) {
       if (urgent.now === 'tsunami') {
@@ -749,8 +802,9 @@ export class Conversation {
           { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: JSON.stringify({ official_advice: urgent.say }) }] },
         );
       }
-      this.history.push({ role: 'assistant', content: urgent.say });
-      yield urgent.say;
+      const lines = urgent.now === 'fire' ? this.#directLines({ service: 'fire' }) : '';
+      this.history.push({ role: 'assistant', content: urgent.record ?? `${urgent.say}${lines && ` ${LINES}`}` });
+      yield `${urgent.say}${lines && ` ${lines}`}`;
       return;
     }
     let first = sayFirst(words, this.doubt);
@@ -760,6 +814,12 @@ export class Conversation {
     }
     if (first) notes.push(`The phone system has just said: "${first}" Do not repeat it.`);
     if (this.hurt && cannotGetThrough(words)) notes.push('The caller tried the emergency numbers and cannot get through. Do not tell them to hang up again. Take a request with report_need now, or ask for the one thing that is missing.');
+    // Someone who cannot reach 119 hears the direct lines before anything else.
+    const stationLines = cannotGetThrough(words) && (this.hurt || TRIED_EMERGENCY.test(userText)) ? this.#directLines({ again: true }) : '';
+    if (stationLines) {
+      first = [stationLines, first].filter(Boolean).join(' ');
+      notes.push('The phone system has just given the direct lines of the police and fire stations. Do not repeat them or the emergency numbers.');
+    }
     const percent = percentIn(userText);
     if (percent) this.otherBleach = percent < 3 || percent > 5;
     const declined = REFUSALS.some((no) => no.test(userText.replaceAll('’', "'")));
@@ -768,8 +828,9 @@ export class Conversation {
     // The model never adds a request. It could do so without a clear yes, or say that it had when it had not.
     if (asked && this.need && agrees(userText)) {
       const { marker, said } = this.#addRequest();
+      const lines = this.#directLines();
       this.history.push(...turn, { role: 'assistant', content: marker });
-      yield said;
+      yield `${said}${lines && ` ${lines}`}`;
       return;
     }
     const offered = this.justOffered;
@@ -839,11 +900,13 @@ export class Conversation {
           ending = this.#ending(partial, declined);
           const again = this.hurt && HANG_UP.test(partial) && !/\b(nobody|no one)\b/i.test(partial); // they may be waiting for us to send someone
           if (HANG_UP.test(partial)) this.hurt = true;
-          const numbers = again ? NOBODY_SENT : (this.hurt || this.giveNumbers) && !/1 1 9/.test(partial + ending) ? REAL_HELP : /1 1 9/.test(partial + ending) && !/1 1 0/.test(partial + ending) ? 'For fire or ambulance, call 1 1 0.' : '';
+          const numbers = stationLines && !/1 1 0|1 1 9/.test(partial) ? '' : again ? NOBODY_SENT : (this.hurt || this.giveNumbers) && !/1 1 9/.test(partial + ending) ? REAL_HELP : /1 1 9/.test(partial + ending) && !/1 1 0/.test(partial + ending) ? 'For fire or ambulance, call 1 1 0.' : '';
           this.giveNumbers = false;
           const record = ending === LEFT_OFF ? WAS_LEFT_OFF : readsBack && this.need && ending ? NEED : ending;
           ending = `${numbers} ${ending}`.trim();
-          if (ending) partial = [partial.replace(/\[NEED\][.,]?/g, '').trim(), numbers, record].filter(Boolean).join(' ');
+          const lines = this.#linesAfter(partial, ending);
+          if (lines) ending = ending.includes(REAL_HELP) ? ending.replace(REAL_HELP, `${REAL_HELP} ${lines}`) : `${lines} ${ending}`.trim();
+          if (ending) partial = [partial.replace(/\[NEED\][.,]?/g, '').trim(), numbers, lines && LINES, record].filter(Boolean).join(' ');
           else if (!spoke) ending = partial = wrote ? SAY_AGAIN : FALLBACK;
           else if (!partial.trim()) partial = '(Nothing more was said.)'; // the history cannot hold an empty turn
         }
@@ -899,6 +962,7 @@ export class Conversation {
     if (!TEXT_OFFER.test(heard ?? '')) this.justOffered = false;
     const last = this.history.at(-1);
     const written = Array.isArray(last?.content) ? last.content.map((b) => b.text ?? '').join(' ') : last?.content ?? '';
+    if (written.includes(LINES) && !/If nobody answers there/.test(heard ?? '')) this.linesSaid.clear(); // they did not hear them all
     const system = RECORDS.find((m) => written.endsWith(m)); // still true, however little they heard
     if (last?.role === 'assistant') last.content = `${system === ADDED || system === NOT_ADDED ? system : [(heard ?? '').trim(), system].filter(Boolean).join(' ')} (The caller interrupted here.)`.trim();
   }
