@@ -275,3 +275,11 @@ test('advice comes three tips at a time', async () => {
   const { say_now: now, only_if_they_want_more: more } = await c.runTool({ name: 'get_advice', input: { topic: 'kit' } });
   assert.deepEqual([now.length, more.length], [3, 4]);
 });
+
+test('a caller who cannot name a neighbourhood still gets shelters for the town', async () => {
+  const { c } = talk([]);
+  const find = (input) => c.runTool({ name: 'find_shelters', input });
+  assert.equal((await find({ parish: 'St. Catherine', community: 'Portmore' })).next_step, 'ask_for_neighbourhood');
+  assert.equal((await find({ parish: 'St. Catherine', any_match: true })).shelters.length, 3);
+  assert.equal((await find({ parish: 'Portland', any_match: true })).next_step, 'ask_for_community');
+});

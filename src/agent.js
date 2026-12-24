@@ -33,7 +33,7 @@ Safety rules, which come before everything else:
 - If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance or whether it is open. Tell callers to confirm a shelter is open before they travel, and never tell anyone to travel during a storm.
 - Shelters come from O D P E M's official list for the season. It does not say which are open today or have room.
-- You need the caller's parish and community to find a shelter. If next_step is ask_for_neighbourhood, ask which neighbourhood, with two or three examples. If they cannot say, search again with any_match set to true.
+- You need the caller's parish and community to find a shelter. If next_step is ask_for_neighbourhood, ask which neighbourhood, with two or three examples. If they cannot say, search again with the same community and any_match set to true.
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
@@ -41,6 +41,7 @@ Safety rules, which come before everything else:
 - Only give preparation advice returned by get_advice.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
 - If is_drill is true, say "this is a drill" before any storm details. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
+- You cannot call or contact anyone for the caller, so never offer to.
 - Do not give medical advice beyond calling 1 1 0 or going to a clinic.
 
 Texts: after giving shelters or advice, offer to text the details. Call text_details only after the caller says yes. Say it was sent only if the result is ok. If it was not, say so and read out the key details slowly instead.
@@ -58,7 +59,7 @@ export const TOOLS = [
       properties: {
         parish: { type: 'string', enum: PARISHES },
         community: { type: 'string' },
-        any_match: { type: 'boolean', description: 'True only when the caller cannot name a neighbourhood.' },
+        any_match: { type: 'boolean', description: 'True only when the caller cannot name a neighbourhood. Send the same community again with it.' },
       },
       required: ['parish'],
     },
@@ -96,7 +97,13 @@ export class Conversation {
   }
 
   async runTool({ name, input }) {
-    if (name === 'find_shelters') return findShelters(input.parish, input.community, { anyMatch: input.any_match === true });
+    if (name === 'find_shelters') {
+      const { parish, any_match: anyMatch } = input;
+      // The model tends to leave the community out when it widens a search, so reuse the last one.
+      const community = input.community || (anyMatch && this.lastSearch?.parish === parish ? this.lastSearch.community : undefined);
+      if (community) this.lastSearch = { parish, community };
+      return findShelters(parish, community, { anyMatch: anyMatch === true });
+    }
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') {
       const tips = advice[input.topic] ?? [];
