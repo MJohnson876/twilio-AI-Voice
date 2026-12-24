@@ -435,14 +435,19 @@ test('road questions get the reports we have, or a plain "cannot check"', async 
   c.incidents = simulatedIncidents;
   assert.match(await ask({ road: 'the gorge road' }), /^Bog Walk Gorge .* is closed because of flooding\.$/);
   assert.equal(await ask({ road: 'Mandela Highway' }), 'I have no report about Mandela Highway, but that does not mean it is open.');
+  assert.match(await ask({ road: 'High Street', parish: 'St. Elizabeth' }), /slow/);
+  assert.match(await ask({ road: 'High Street', parish: 'St. Catherine' }), /no report/);
+  assert.match(await ask({ road: 'Main Road', parish: 'Hanover' }), /no report/);
+  assert.match(await ask({ road: 'Junction Main Road', parish: 'St. Andrew' }), /landslide/);
+  assert.match(await ask({ parish: 'Hanover' }), /no reports about roads in Hanover.*they are open/);
   assert.match(await ask({ parish: 'St. Catherine' }), /Southern Parade .* closed .*Bog Walk Gorge .* closed/);
 });
 
 test('every closed road on the usual way is named in one sentence', () => {
   assert.equal(
-    drive('St. Catherine', 'Bog Walk', 'st-catherine-81').say_about_roads,
-    'Bog Walk Gorge and Southern Parade are closed because of flooding, so that time is for another way round.',
+    drive('St. Catherine', 'Bog Walk', 'st-catherine-81').say,
+    'It is about 45 minutes\' drive from Bog Walk. Bog Walk Gorge and Southern Parade are closed because of flooding, so that time is for another way round.',
   );
-  assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say_about_roads, 'High Street in Black River is slow because of fallen trees.');
-  assert.equal(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say_about_roads, undefined);
+  assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say, 'It is about 10 minutes\' drive from Black River. High Street in Black River is slow because of fallen trees, and that time allows for it.');
+  assert.equal(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say, 'It is about 5 minutes\' drive from Papine.');
 });
