@@ -10,7 +10,7 @@ import { serveMap } from './web.js';
 const MAX_BODY = 64 * 1024;
 const MAX_CALL_MS = 10 * 60 * 1000; // the number is public, so one call cannot run up the bill
 // perChar is a rough speaking time, so silence is counted from when we stop talking.
-const SLOW_REPLY_MS = 1200; // then say something, so the caller does not hear dead air
+const SLOW_REPLY_MS = 2200; // then say something. Sooner, and most answers would begin with it
 const SILENCE = { quietMs: 12 * 1000, afterGreetingMs: 7 * 1000, perChar: 70 };
 
 async function readForm(req) {

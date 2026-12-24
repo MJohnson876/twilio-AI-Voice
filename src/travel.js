@@ -135,7 +135,7 @@ const walkSentence = (name, miles) => (miles <= WALK_MILES
   ? `${name} is about ${roundUp((miles / WALK_MPH) * 60)} minutes on foot. Go only if officials say it is safe.`
   : `${name} is about ${miles} miles away, which is a long way to walk.`);
 
-const NOT_SAFE = 'I cannot say that the way is safe.';
+export const NOT_SAFE = 'I cannot say that the way is safe.';
 const NO_REPORT = 'I have no report of a problem on it, but that does not mean it is clear.';
 const NO_ROAD_NEWS = 'I cannot check for road closures.';
 const everySentence = (problems) => problems.map((i) => `${sentence(i)}.`).join(' ');

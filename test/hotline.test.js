@@ -234,7 +234,7 @@ test('pressing a key works like speaking', async () => {
   const ws = await openCall();
   script.push({ text: 'Which parish?' });
   ws.send(JSON.stringify({ type: 'setup', from: '+18765550100' }));
-  ws.send(JSON.stringify({ type: 'dtmf', digit: '1' }));
+  ws.send(JSON.stringify({ type: 'dtmf', digit: '3' }));
   ws.on('message', (d) => requests.push(JSON.parse(d)));
   while (!requests.at(-1)?.last) await new Promise((r) => { ws.once('message', r); });
   assert.equal(requests.map((m) => m.token).join(''), 'Which parish?');
@@ -438,7 +438,7 @@ test('a shelter can be looked up by name from another community', () => {
 
 test('road questions get the reports we have, or a plain "cannot check"', async () => {
   const { c } = talk([]);
-  const ask = async (input) => (await c.runTool({ name: 'get_road_news', input })).say;
+  const ask = async (input) => { await c.runTool({ name: 'get_road_news', input }); return c.markers.get('[ROAD NEWS]'); };
   assert.match(await ask({ road: 'Bog Walk Gorge' }), /cannot check/);
   c.incidents = simulatedIncidents;
   assert.match(await ask({ road: 'the gorge road' }), /^Bog Walk Gorge .* is closed because of flooding\.$/);
@@ -875,4 +875,47 @@ test('the phone line listens for the parish, answers a wrong key, and says if a 
   assert.ok(inbox.some((m) => /Saint Elizabeth/.test(m.token)));
   assert.match(inbox.at(-1).handoffData, /not_agreed/);
   ws.close();
+});
+
+test('a yes to an offered text is sent at once, but only if the offer came last', async () => {
+  const setUp = (offer, ...more) => {
+    const texts = [];
+    const client = fakeClient([{ tool: 'find_shelters', input: { parish: 'St. Catherine', community: 'Waterford' } }, { text: offer }, ...more]);
+    const statusOf = async () => simulatedStatus;
+    return { texts, client, c: new Conversation({ client, model: 'test', travel: createTravel({ incidents: simulatedIncidents }), shelterStatus: statusOf, sendText: async (input) => { texts.push(input); return { ok: true }; } }) };
+  };
+  const [near] = findShelters('St. Catherine', 'Waterford', { statusOf: simulatedStatus, travel: createTravel() }).shelters;
+  const offer = `${near.name} is open. [DRIVE ${near.id}] Shall I text you the address?`;
+  const first = setUp(offer);
+  await collect(first.c.respond('Waterford'));
+  assert.match(await collect(first.c.respond('yes please')), /^I have sent it/);
+  assert.deepEqual(first.texts, [{ topic: 'shelters', shelter_ids: [near.id] }]);
+  assert.equal(first.client.requests.length, 2);
+  assert.ok(alternates(first.c.history));
+
+  const other = setUp(`${offer} Or do you need water?`, { text: 'Which one?' });
+  await collect(other.c.respond('Waterford'));
+  assert.equal(await collect(other.c.respond('yes')), 'Which one?');
+  const cutOff = setUp(offer, { text: 'Pardon?' });
+  await collect(cutOff.c.respond('Waterford'));
+  cutOff.c.noteInterrupt(near.name);
+  assert.equal(await collect(cutOff.c.respond('yes')), 'Pardon?');
+});
+
+test('first aid of its own is never spoken, however it is worded', async () => {
+  for (const words of ['Keep pressing firm cloth on the bleeding while you wait.', 'Press down hard.', 'Use a clean cloth to cover the wound.', 'Raise his arm above the injury.']) {
+    assert.equal(await collect(talk([{ text: `I am sorry. ${words}` }]).c.respond('hi')), 'I am sorry. For real help, call 1 1 9, or 1 1 0 for fire or ambulance.', words);
+  }
+  for (const fine of ['You can press 1 for shelters.', 'I can note your blood pressure medicine.', 'Cover your windows.']) assert.equal(await collect(talk([{ text: fine }]).c.respond('hi')), fine);
+});
+
+test('asked if a road is clear, the road report never says so', async () => {
+  const c = new Conversation({ client: fakeClient([{ tool: 'get_road_news', input: { parish: 'St. Elizabeth' } }, { text: '[ROAD NEWS]' }]), model: 'test', incidents: simulatedIncidents });
+  assert.match(await collect(c.respond('is the road clear?')), /^I cannot say that the way is safe\. High Street/);
+});
+
+test('the read-back asks who is at risk, unless the caller already said', async () => {
+  const ask = async (more) => collect(caller([{ tool: 'report_need', input: { ...NEED, ...more } }, { text: '' }], createRequests()).c.respond('We need water'));
+  assert.match(await ask({ vulnerable: [] }), /Tell me if anyone is hurt/);
+  assert.ok(!(await ask({})).includes('Tell me if'));
 });
