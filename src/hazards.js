@@ -18,7 +18,7 @@ export const SPOKEN_ADVICE = {
   earthquake_now: 'Get under a strong table now, protect your head and neck, and hold on until the shaking stops. If you are outside, stay outside, away from buildings and power lines. If you are near the sea, go to high ground as soon as the shaking stops.',
   earthquake_after: 'Expect more shaking. Put on shoes, and do not light a match or candle, because gas may be leaking. If you smell gas or see more than small cracks, get everyone out, and stay out until a professional has checked the building. If you are near the sea, go to high ground now.',
   tsunami: `I cannot check tsunami warnings. If you are near the sea and felt strong shaking, or the sea pulls back, do not wait for one. ${GO_HIGH}`,
-  flood: 'If a flash flood is possible, move to higher ground right away, and do not wait to be told. Never walk or drive through flood water. If you have to leave home, turn off the electricity first, but only if you are dry and not standing in water.',
+  flood: 'Never walk or drive through flood water, even if it does not look deep. If a flash flood is possible, move to higher ground right away, and do not wait to be told. If you have to leave home, turn off the electricity first, but only if you are dry and not standing in water.',
   landslide: 'If you think the land may slide, leave right away and warn your neighbours. Signs are new cracks in walls or the ground, doors that start to stick, leaning trees or poles, and a rumbling sound. Keep away from the bottom of the slope, and do not go back until officials say it is safe.',
   fire: 'Get everyone out now, and stay out. Then call 1 1 0 for the fire brigade. Keep low if there is smoke, and do not open a door that feels hot.',
 };
@@ -39,9 +39,10 @@ const NOT_NOW = /\b(if|when|whenever|was|were|did|felt|stopped|ago|earlier|yeste
 const SOMEONE_HURT = /\b(trap|trapped|hurt|bleeding|injured|burned|stuck|dead|unconscious|collapsed?|fell)\b/;
 const QUAKE = /\b(earthquakes?|earth quakes?|quakes?|tremors?|aftershocks?)\b/;
 const SHAKING = /\b(shaking|trembling|a shake|a tremble)\b/;
-const GROUND = /\b(ground|earth|land|floor)\b/;
-const HAPPENING = /\b(right now|happening|going on|having an earthquake)\b/;
-const BUILDING_ON_FIRE = /\b(house|home|kitchen|stove|roof|room|shop|school|church|building)\b( \w+){0,2} (on fire|a burn|burning)\b|\bfire (in|at|inside) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building|yard)\b/;
+const GROUND_SHAKING = /\b(ground|earth|land|floor|everything|place)( (is|a|just|really|start|starting|started|keep|keeps|still|to|the|whole)){0,3} (shaking|trembling|shake|tremble)\b/;
+const WIND = /\b(wind|breeze|storm|hurricane)\b/;
+const HAPPENING = /\b(right now|happening|gwaan|going on|having an earthquake)\b/;
+const BUILDING_ON_FIRE = /\bfire (ketch|catch|caught) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building)\b|\b(house|home|kitchen|stove|roof|room|shop|school|church|building) (just )?(ketch|catch|caught) (a )?fire\b|\b(house|home|kitchen|stove|roof|room|shop|school|church|building)\b( \w+){0,2} (on fire|a burn|burning)\b|\bfire (in|at|inside) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building|yard)\b/;
 // "The sea water a pull back", but not "I am near the sea and need to move out".
 const SEA_PULLED_BACK = new RegExp(
   String.raw`\b(sea|ocean|tide|water (at|on|by|from) the (beach|shore|harbour))`
@@ -52,9 +53,13 @@ const TSUNAMI = /\b(tsunami|tidal wave)s?\b/;
 const COMING = /\b(coming|a come|on (its|the) way|heading|approaching|warning|alert)\b/;
 const ASKS = /^\W*(is|are|will|can|do|does|any|have|has|what|how|where|which)\b/;
 
+/** A tsunami and an earthquake in one call, and not a question about getting ready. */
+export const mayBringTsunami = (words, doubt) => TSUNAMI.test(words) && (doubt === 'earthquake' || QUAKE.test(words)) && !NO_WARNING.test(words) && !/\b(if|when|prepare|ready|plan)\b/.test(words);
+
 const LANDSLIDE = /\b(land|mud|rock) ?slid(e|es|ing)\b|\bland ?slips?\b|\bcracks? in (the|di) (ground|land|hill|hillside)\b/;
 const HURRICANE = /\b(hurricanes?|storms?)\b/;
 
+const LAND_MOVING = /\b(hill|hillside|land|mud|bank|slope|mountain|dirt|rocks?|stones?)( (is|are|a|just|start|starting|started|keep|keeps|still|to)){0,3} (sliding|slide|slipping|slip|moving|move|coming down|come down|giving way)\b/;
 const RUMBLING_HILL = /\brumbl\w*\b.*\b(hill|hillside|slope|mountain|bank)\b|\b(hill|hillside|slope|mountain|bank)\b.*\brumbl/;
 // Someone may still be in the building, or the fire is out.
 const NOT_JUST_A_FIRE = /\b(inside|in there|get out|baby|child|children|kids?|pickney|mother|father|mama|granny|grand\w+|son|daughter|wife|husband|brother|sister|neighbours?|he|she|they|them|someone|somebody|people)\b|\b(put|is|it|its|it's|went) (\w+ )?out\b/;
@@ -65,23 +70,26 @@ function dangerNow(words) {
   if (SOMEONE_HURT.test(words)) return null;
   if (SEA_PULLED_BACK.test(words) && !NO_WARNING.test(words) && !/\b(if|when|last|yesterday|ago)\b|n't\b/.test(words)) return 'tsunami';
   if (NOT_NOW.test(words)) return null;
+  if (/\b(big|huge|giant) waves?\b/.test(words) && COMING.test(words) && !WIND.test(words) && !NO_WARNING.test(words) && !ASKS.test(words)) return 'tsunami';
   if (TSUNAMI.test(words) && COMING.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !/(?<!\bthere )\b(is|will) (a|the) (tsunami|tidal)/.test(words)) return 'tsunami';
-  if ((GROUND.test(words) && SHAKING.test(words)) || (QUAKE.test(words) && (SHAKING.test(words) || HAPPENING.test(words)) && !ASKS.test(words))) return 'earthquake_now';
-  if (((LANDSLIDE.test(words) && /\b(coming|starting|happening|sliding|a slide)\b/.test(words)) || RUMBLING_HILL.test(words)) && !ASKS.test(words)) return 'landslide';
-  if (BUILDING_ON_FIRE.test(words) && !ASKS.test(words) && !NOT_JUST_A_FIRE.test(words)) return 'fire';
+  if ((GROUND_SHAKING.test(words) && !WIND.test(words) && !ASKS.test(words)) || (QUAKE.test(words) && (SHAKING.test(words) || HAPPENING.test(words)) && !ASKS.test(words))) return 'earthquake_now';
+  if (((LANDSLIDE.test(words) && /\b(coming|starting|happening|sliding|a slide)\b/.test(words)) || LAND_MOVING.test(words) || (RUMBLING_HILL.test(words) && !/\b(thunder|stomach|belly)\b/.test(words))) && !ASKS.test(words)) return 'landslide';
+  if (BUILDING_ON_FIRE.test(words) && !ASKS.test(words) && !/\b(learn|safety|prevent)\b/.test(words) && !NOT_JUST_A_FIRE.test(words)) return 'fire';
   return null;
 }
 
-const STOPPED = /^(ok |okay |yes |alright )*(it|the shaking|shaking|everything)?( \w+){0,2} ?(stop|stopped|over|finished|done)( now)?$/;
+const STOPPED = /^(ok |okay |yes |alright )*(it|(the|di) shaking|shaking|everything)?( \w+){0,2} ?(stop|stopped|over|finished|done)( now)?$/;
 const NEGATIVE = /n't\b|\b(not|never|cannot|cyaan|nah|no)\b/;
 const HIGH_GROUND = /\b(high|higher) (ground|enough|place|land)\b|\bhow high\b/;
 const ALREADY_THERE = /\b(reached|already|made it|got to|(i am|i'm|we are|we're|now) (\w+ )?(on|at))\b/;
-const FLOOD_WATER = String.raw`(water|flood|flooding|river|gully|ford)\b(?! (tank|truck|pipe|point|road))`;
+const FLOOD_WATER = String.raw`(water|flood|flooding|river|gully|ford)\b(?! (tank|truck|pipe|point|road|shop|commission))`;
 const THROUGH_WATER = new RegExp(
-  String.raw`\b(drive|driving|walk|walking|wade|wading|ride|pass|go)\b( \w+){0,2} (through|tru|across)( \w+){0,3} ${FLOOD_WATER}`
-  + String.raw`|\bcross(ing)?\b( \w+){0,2} ${FLOOD_WATER}|\b(river|gully|ford|flood|flooding)\b.*\bcross(ing)?\b`,
+  String.raw`\b(drive|driving|walk|walking|wade|wading|ride|pass|go)\b( \w+){0,2} (through|tru|across)( (?!to\b)\w+){0,3} ${FLOOD_WATER}`
+  + String.raw`|\bcross(ing)?\b( \w+){0,2} ${FLOOD_WATER}|\b(river|gully|ford|flood|flooding)\b.*\bcross(ing)?\b`
+  + String.raw`|\b(flood\w*|under water|knee|knees|waist|ankle|deep)\b.*\b(drive|walk|wade|ride|pass|go)\b( \w+)? (through|tru|across|over)\b( (it|dat|that))?$`,
 );
-const MEANS_TO = /\b(can|could|should|may|safe|okay|ok|alright|not deep|shallow|want|waan|wan|wanna|need|trying|try|going|gonna|have to|must|haffi)\b/;
+const CANNOT = /(\b(cannot|cyaan)|n't)( \w+){0,2} (cross|go|get|drive|walk|pass)\b/;
+const MEANS_TO = /\ba go\b|\b(can|could|should|may|safe|okay|ok|alright|not deep|shallow|want|waan|wan|wanna|need|trying|try|going|gonna|have to|must|haffi)\b/;
 
 /** What the caller must hear without waiting for the model, or null. now names the danger, if one is happening. */
 export function answerNow(words, { now, doubt }) {
@@ -91,9 +99,12 @@ export function answerNow(words, { now, doubt }) {
   if (SOMEONE_HURT.test(words)) return null;
   if (now === 'earthquake_now' && STOPPED.test(words) && !NEGATIVE.test(words)) return { topic: 'earthquake_after', say: SPOKEN_ADVICE.earthquake_after };
   // The model left out that we cannot check, or made up its own advice.
-  if (TSUNAMI.test(words) && COMING.test(words) && !NO_WARNING.test(words) && !/\b(if|when|prepare|ready)\b/.test(words)) return { topic: 'tsunami', say: SPOKEN_ADVICE.tsunami };
-  if (doubt && doubt !== 'landslide' && HIGH_GROUND.test(words) && !ALREADY_THERE.test(words) && !allClear(words)) return { topic: 'tsunami', say: `I cannot tell you how high any place or shelter is. ${GO_HIGH}` };
-  if (THROUGH_WATER.test(words) && MEANS_TO.test(words) && !/n't\b|\b(cannot|cyaan|bridge)\b/.test(words)) {
+  if (TSUNAMI.test(words) && COMING.test(words) && !NO_WARNING.test(words) && !/\b(if|when|prepare|ready)\b/.test(words)) return { now: 'tsunami', topic: 'tsunami', say: SPOKEN_ADVICE.tsunami };
+  if (doubt && HIGH_GROUND.test(words) && ALREADY_THERE.test(words) && !/\b(need|live|lives)\b/.test(words)) {
+    return { topic: 'tsunami', say: 'Stay there, and keep away from the beach and from rivers that run to the sea. More waves can come for hours, so wait until officials say it is safe.' };
+  }
+  if (doubt && doubt !== 'landslide' && HIGH_GROUND.test(words) && !ALREADY_THERE.test(words) && !/\b(need|live|lives)\b/.test(words) && !allClear(words)) return { topic: 'tsunami', say: `I cannot tell you how high any place or shelter is. ${GO_HIGH}` };
+  if (THROUGH_WATER.test(words) && MEANS_TO.test(words) && !CANNOT.test(words) && !/\bred cross\b/.test(words) && !(/\bbridge\b/.test(words) && !/\b(flood\w*|under water)\b/.test(words))) {
     return { topic: 'flood', say: 'No. Never walk or drive through flood water, even if it does not look deep. The road under it may be washed away, and water can rise fast and carry off a car.' };
   }
   return null;
@@ -124,8 +135,9 @@ export function topicIn(words) {
 }
 
 /** The caller says that a tsunami is over. */
-export const allClear = (words) => /\b(all clear|false alarm|is over|has passed|safe now|lifted|cancell?ed|called (it )?off|no (tsunami|warning))\b/.test(words)
-  && !/\b(if|when|not|until)\b|n't\b/.test(words) && !ASKS.test(words);
+export const allClear = (words) => /\b(all clear|false alarm|is over|has passed|safe (now|to go back|fi go back)|called (it )?off|no tsunami|warning( (is|was|has|been|a|all)){0,3} (lifted|cancell?ed|over|off|done))\b/.test(words)
+  && !/\b(if|when|not|until|but|still|school|storm|hurricane)\b|n't\b/.test(words) && !ASKS.test(words);
 
 /** The caller has tried the emergency numbers. */
-export const cannotGetThrough = (words) => /(\b(not|nobody|no one|cannot|cyaan|nah|no)|n't)\b( \w+){0,3} (answer|answering|pick|picking|through|tru|thru|reach)\b|\bno (answer|signal)\b|\b(just|only|keeps?)( a)? ring(ing)?\b|\b(line|lines|phone) (is |are )?(busy|down)\b/.test(words);
+export const cannotGetThrough = (words) => /(\b(not|nobody|no one|cannot|cyaan|nah|no)|n't)\b( \w+){0,3} (answer|answering|pick|picking|through|tru|thru|reach)\b|\bno (answer|signal)\b|\b(just|only|keeps?)( a)? ring(ing)?\b|\b(line|lines|phone) (is |are )?(busy|down|engaged)\b/.test(words)
+  && !/\b(shelter|road|pipe|water|alone)\b/.test(words);

@@ -1076,10 +1076,42 @@ test('nobody is told that they may cross flood water, and a caller who cannot ge
   assert.match(client.requests[1].messages.at(-1).content, /cannot get through.*report_need/);
 });
 
+test('instant answers fit what was said', () => {
+  const topicOf = (line, state = {}) => answerNow(line, state)?.topic ?? null;
+  const said = {
+    landslide: ['di hill a slide down behind mi house in gordon town', 'mud a come down off the hill pon mi house', 'the hillside is moving behind my house', 'land a slip behind mi yard'],
+    flood: ["i can't wait i need to cross the river now", 'the bridge is under water can i drive over it', 'the road flood out can i drive through it', 'mi a go walk cross di river', 'the water only reach my knee can i walk through'],
+    earthquake_now: ['the place shaking right now', 'everything shaking lord have mercy', 'earthquake a gwaan now'],
+    fire: ['fire ketch mi kitchen', 'the stove catch fire'],
+    tsunami: ['big wave a come in from the sea'],
+  };
+  for (const [topic, lines] of Object.entries(said)) for (const line of lines) assert.equal(topicOf(line), topic, line);
+  const ordinary = [
+    'we live on high ground and need water', 'is the red cross at the river giving out food i need some', 'i need to go across to the water shop',
+    'i am on the ground floor and my grandmother is shaking with fever', 'the ground is wet and i am shaking from cold', 'my stomach is rumbling i live on the hill we have no food',
+    'thunder rumbling over the hill is a storm coming', 'i want to learn about fire in the kitchen safety', 'the wind so strong everything shaking', 'i need water and i can walk over',
+    'the rain a come down hard', 'we are moving to the hill tomorrow', 'i cannot cross the river to get food',
+  ];
+  for (const line of ordinary) assert.equal(topicOf(line, { doubt: 'earthquake' }), null, line);
+  assert.equal(topicOf('di shaking done', { now: 'earthquake_now' }), 'earthquake_after');
+  assert.match(answerNow('i reached high ground what now', { doubt: 'tsunami' }).say, /^Stay there/);
+});
+
+test('no shelter is offered after a caller asks if a tsunami is coming', async () => {
+  for (const line of ['We had a big earthquake in Port Antonio, is a tsunami coming?', 'We felt an earthquake, could we get a tsunami?']) {
+    const { c } = talk([{ text: 'Hello.' }]);
+    await collect(c.respond(line));
+    assert.equal((await c.runTool({ name: 'find_shelters', input: { parish: 'Portland', community: 'Port Antonio' } })).next_step, 'high_ground_first', line);
+  }
+  const { c } = talk([{ text: 'Hello.' }]);
+  await collect(c.respond('the ground is shaking'));
+  await collect(c.respond('it has not stopped'));
+  assert.equal(await collect(c.respond('ok it stopped now')), SPOKEN_ADVICE.earthquake_after);
+});
+
 test('an all clear is heard, and only a real one', () => {
-  for (const line of ['the radio says the tsunami warning is lifted', 'they called it off', 'there is no tsunami', 'false alarm', 'the warning was cancelled']) assert.ok(allClear(line), line);
-  for (const line of ['is it over', 'it is not over', 'tell me when it is over']) assert.ok(!allClear(line), line);
-  assert.equal(answerNow('i reached high ground what now', { doubt: 'tsunami' }), null);
+  for (const line of ['the radio says the tsunami warning is lifted', 'they called it off', 'there is no tsunami', 'false alarm', 'the warning was cancelled', 'dem seh it safe fi go back now', 'di tsunami warning done']) assert.ok(allClear(line), line);
+  for (const line of ['is it over', 'it is not over', 'tell me when it is over', 'there is no warning on the radio but the sea is still far out', 'the storm is over but the sea is still pulling back', 'they called off school today']) assert.ok(!allClear(line), line);
 });
 
 test('replies keep both emergency numbers, and drop advice the model made up', async () => {

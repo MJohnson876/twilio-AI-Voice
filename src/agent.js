@@ -1,6 +1,6 @@
 import { drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
-import { allClear, answerNow, cannotGetThrough, doubtIn, GO_HIGH, NO_SHELTER_YET, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
+import { allClear, answerNow, cannotGetThrough, doubtIn, GO_HIGH, mayBringTsunami, NO_SHELTER_YET, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
 import { NOT_SAFE, roadNews } from './travel.js';
@@ -50,7 +50,12 @@ How to speak:
 
 Safety rules, which come before everything else:
 - If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services. Only if they then say that they already called or cannot get through, take a request for help.
-- Two dangers are different, because the caller must act before calling anyone. If the ground is shaking now, call get_advice with earthquake_now. If the sea is pulling back, or a tsunami may be coming, call it with tsunami. Write only its marker. If someone is trapped or hurt, use the reply above instead.
+- Some dangers are different, because the caller must act before calling anyone. Call get_advice and write only its marker:
+  - the ground is shaking now: earthquake_now.
+  - the sea is pulling back, or a tsunami may be coming: tsunami.
+  - land, mud or rocks are moving, or a landslide may be coming: landslide.
+  - they mean to cross a river that is high, or go through flood water or over a flooded bridge: flood.
+  If someone is trapped or hurt, use the reply above instead.
 - A cut, scrape or nail stick that is not bleeding heavily, including one from flood water, is not that kind of danger. Call get_advice with illness and write its marker instead. If you cannot tell how bad an injury is, or the bleeding is heavy, use the reply above.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance, travel time, road, status or phone number. Never tell anyone to travel during a storm, and never tell a caller to go or head to a shelter. Say only that it is open and how far it is.
 - Shelters come from O D P E M's official list for the season. Their status and coordinator numbers come from a simulated system, and so does road news marked simulated. The first time you give any of these in a call, say "in this demo".
@@ -580,13 +585,14 @@ export class Conversation {
       this.markers.delete(HIGH_GROUND);
       notes.push('The caller says that the danger is over. If they want a shelter, call find_shelters again.');
     }
+    if (mayBringTsunami(words, this.doubt)) this.tsunami = true;
     const doubt = doubtIn(words);
     if (doubt && this.doubt !== 'tsunami') {
       if (doubt !== this.doubt) this.cautioned = false;
       this.doubt = doubt;
     }
     const urgent = answerNow(words, this);
-    this.now = urgent?.now ?? null;
+    this.now = urgent?.now ?? (!urgent && /n't\b|\b(not|still)\b/.test(words) ? this.now : null); // "it has not stopped"
     if (urgent) {
       if (urgent.now === 'tsunami') {
         this.tsunami = true;
