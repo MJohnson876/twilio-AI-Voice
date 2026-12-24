@@ -891,6 +891,10 @@ test('a yes to an offered text is sent at once, but only if the offer came last'
   assert.match(await collect(first.c.respond('yes please')), /^I have sent it/);
   assert.deepEqual(first.texts.map((x) => x.shelter_ids), [[near.id]]);
   assert.equal(first.client.requests.length, 2);
+  // The model must see that it was sent, and a later yes must not send it again.
+  assert.equal(first.c.history.at(-3).content[0].name, 'text_details');
+  first.c.heard = 'is a storm near?';
+  assert.equal((await first.c.runTool({ name: 'text_details', input: { topic: 'shelters', shelter_ids: [near.id] } })).reason, 'already_sent');
   assert.ok(alternates(first.c.history));
 
   const other = setUp(`${offer} Or do you need water?`, { text: 'Which one?' });
@@ -916,6 +920,24 @@ test('asked if a road is clear, the road report never says so', async () => {
 
 test('the read-back asks who is at risk, unless the caller already said', async () => {
   const ask = async (more) => collect(caller([{ tool: 'report_need', input: { ...NEED, ...more } }, { text: '' }], createRequests()).c.respond('We need water'));
-  assert.match(await ask({ vulnerable: [] }), /Tell me if anyone is hurt/);
-  assert.ok(!(await ask({})).includes('Tell me if'));
+  assert.match(await ask({ vulnerable: [] }), /nobody down as hurt.*medicine\. This is practice/);
+  assert.ok(!(await ask({})).includes('nobody down'));
+});
+
+test('"text it to me" is sent at once even after another question, but not to somebody else', async () => {
+  const sent = [];
+  const { c, client } = talk([{ tool: 'get_advice', input: { topic: 'kit' } }, { text: 'Pack water. Shall I text you the list?' }, { text: 'It covers a few days.' }, { text: 'I can only text you.' }], async (input) => { sent.push(input.topic); return { ok: true }; });
+  await collect(c.respond('what goes in a kit'));
+  await collect(c.respond('for how long?'));
+  assert.equal(await collect(c.respond('send it to my sister')), 'I can only text you.');
+  assert.match(await collect(c.respond('Yes, text it to me.')), /^I have sent it/);
+  assert.deepEqual(sent, ['kit']);
+  assert.equal(client.requests.length, 4);
+});
+
+test('someone waiting for an ambulance is told that nobody can be sent', async () => {
+  const hangUp = 'Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance.';
+  const { c } = talk([{ text: hangUp }, { text: hangUp }]);
+  assert.equal(await collect(c.respond('he is bleeding badly')), hangUp);
+  assert.equal(await collect(c.respond('when is the ambulance coming?')), `${hangUp} Nobody can be sent from this line.`);
 });

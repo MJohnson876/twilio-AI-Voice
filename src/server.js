@@ -89,6 +89,7 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
   let running = Promise.resolve();
   let quietTimer;
   let nudged = false;
+  let waits = 0;
   let hinted = null; // the parish whose communities we listen for
   const post = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
   const say = (token, last) => post({ type: 'text', token: forVoice(token), last });
@@ -118,7 +119,7 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
   async function answer(text, signal) {
     const started = Date.now();
     let chars = 0;
-    const slow = setTimeout(() => !signal.aborted && say(ONE_MOMENT, false), slowReplyMs);
+    const slow = setTimeout(() => !signal.aborted && say(ONE_MOMENT[waits++ % ONE_MOMENT.length], false), slowReplyMs);
     try {
       for await (const token of conversation.respond(text, signal)) {
         clearTimeout(slow);
