@@ -7,7 +7,8 @@ const { event, areas } = damageData;
 const PARISHES_SEEN = 'Westmoreland, St. Elizabeth and St. James';
 const MIN_AREAS = 5; // a parish with fewer communities checked cannot be ranked
 const NAMED = 3;
-const WHEN = `after ${event.storm} in October 2025`;
+// The drill says the storm is still on its way, so make clear that this is what the real one did.
+const WHEN = `In the real ${event.storm} in October 2025`;
 const ESTIMATE = 'That is a computer estimate from the air, not an inspection.';
 const count = (n) => n.toLocaleString('en-US');
 
@@ -34,16 +35,17 @@ export function damageReport({ parish, community } = {}) {
     return {
       found: true,
       page: slug(area),
-      say: `In ${area.name}, ${area.parish}, ${area.severe ? count(area.severe) : 'none'} of the ${count(area.checked)} buildings checked looked badly damaged ${WHEN}.${cloud} ${ESTIMATE}`,
+      say: `${WHEN}, ${area.severe ? count(area.severe) : 'none'} of the ${count(area.checked)} buildings checked in ${area.name}, ${area.parish}, looked badly damaged.${cloud} ${ESTIMATE}`,
     };
   }
   const here = areas.filter((a) => !parish || a.parish === parish);
   if (here.length < MIN_AREAS) return { found: false, say: `The pictures I have do not cover enough of ${parish} to say. That does not mean it had no damage. They cover parts of ${PARISHES_SEEN}.` };
   const worst = here.slice(0, NAMED); // the records are sorted, most badly damaged buildings first
-  const names = worst.map((a, i) => `${a.name}${parish ? '' : ` in ${a.parish}`}, with ${count(a.severe)}${i ? '' : ' buildings that looked badly damaged'}`);
+  // Large towns lead a count, so give the share too.
+  const names = worst.map((a, i) => `${a.name}${parish ? '' : ` in ${a.parish}`}, with ${count(a.severe)}, or ${Math.round((a.severe / a.checked) * 100)} percent${i ? '' : ' of those checked'}`);
   return {
     found: true,
     page: '',
-    say: `Of the places checked${parish ? ` in ${parish}` : ''} ${WHEN}, the worst hit were ${listed(names)}. ${ESTIMATE}`,
+    say: `${WHEN}, the most badly damaged buildings${parish ? ` in ${parish}` : ''} were in ${listed(names)}. The pictures cover only parts of ${parish || PARISHES_SEEN}. ${ESTIMATE}`,
   };
 }

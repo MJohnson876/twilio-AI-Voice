@@ -499,8 +499,8 @@ test('damage is ranked by badly damaged buildings, and an unseen place is never 
 
   const blackRiver = damageReport({ community: 'black river' });
   assert.equal(blackRiver.page, 'st-elizabeth-black-river');
-  assert.match(blackRiver.say, /495 of the 826 buildings checked looked badly damaged after Hurricane Melissa in October 2025.*not an inspection/);
-  assert.match(damageReport().say, /Savanna-la-Mar in Westmoreland/);
+  assert.match(blackRiver.say, /^In the real Hurricane Melissa in October 2025, 495 of the 826 buildings checked in Black River, St. Elizabeth, looked badly damaged.*not an inspection/);
+  assert.match(damageReport().say, /Savanna-la-Mar in Westmoreland, with 2,384, or 31 percent.*cover only parts of Westmoreland, St. Elizabeth and St. James/);
   assert.match(damageReport({ parish: 'St. Elizabeth' }).say, /Crawford.*Black River/);
   for (const unseen of [{ community: 'Portmore' }, { parish: 'Kingston' }, { parish: 'Hanover' }]) {
     const { found, say } = damageReport(unseen);
