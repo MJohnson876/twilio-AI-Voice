@@ -1,11 +1,14 @@
 import { createServer } from 'node:http';
 import twilio from 'twilio';
 import { WebSocketServer } from 'ws';
-import { Conversation, FALLBACK, GREETING } from './agent.js';
+import { Conversation, FALLBACK, GOODBYE, GREETING, KEYS, STILL_THERE } from './agent.js';
 import { PARISHES } from './data.js';
 import { createTexter } from './sms.js';
 
 const MAX_BODY = 64 * 1024;
+const MAX_CALL_MS = 10 * 60 * 1000; // the number is public, so one call cannot run up the bill
+// perChar is a rough speaking time, so silence is counted from when we stop talking.
+const SILENCE = { quietMs: 12 * 1000, perChar: 70 };
 
 async function readForm(req) {
   let body = '';
@@ -23,12 +26,14 @@ export function buildTwiml(host) {
     welcomeGreeting: GREETING,
     language: 'en-US',
     ignoreBackchannel: true,
+    dtmfDetection: true,
+    partialPrompts: true, // tells us the caller is still speaking
     hints: ['ODPEM', ...PARISHES].join(','),
   });
   return response.toString();
 }
 
-export function createHotline({ client, model, host, authToken, send }) {
+export function createHotline({ client, model, host, authToken, send, stormStatus, silence = SILENCE }) {
   const signed = (req, url, params) =>
     twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
 
@@ -45,6 +50,8 @@ export function createHotline({ client, model, host, authToken, send }) {
       if (params.SessionStatus === 'failed') {
         console.error('Relay failed:', params.ErrorCode, params.ErrorMessage);
         end.say(FALLBACK);
+      } else if (params.HandoffData) {
+        end.say(GOODBYE);
       }
       end.hangup();
       return reply(200, 'text/xml', end.toString());
@@ -60,23 +67,55 @@ export function createHotline({ client, model, host, authToken, send }) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, silence }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send }) {
+function handleCall(ws, { client, model, send, stormStatus, silence }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
-  const say = (token, last) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'text', token, last }));
+  let quietTimer;
+  let nudged = false;
+  const post = (msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
+  const say = (token, last) => post({ type: 'text', token, last });
+  const end = (reason) => post({ type: 'end', handoffData: JSON.stringify({ reason }) });
+  const callTimer = setTimeout(() => end('time_limit'), MAX_CALL_MS);
+
+  // Ask once if the line goes quiet, then hang up.
+  function waitForCaller(spokenChars = 0) {
+    clearTimeout(quietTimer);
+    if (ws.readyState !== ws.OPEN) return;
+    quietTimer = setTimeout(() => {
+      if (nudged) return end('silence');
+      nudged = true;
+      say(STILL_THERE, true);
+      waitForCaller(STILL_THERE.length);
+    }, silence.quietMs + spokenChars * silence.perChar);
+  }
 
   async function answer(text, signal) {
+    const started = Date.now();
+    let chars = 0;
     for await (const token of conversation.respond(text, signal)) {
       if (signal.aborted) break;
+      if (!chars) console.log(`First words after ${Date.now() - started} ms`);
+      chars += token.length;
       say(token, false);
     }
-    if (!signal.aborted) say('', true);
+    if (signal.aborted) return;
+    say('', true);
+    waitForCaller(chars);
+  }
+
+  function hear(text) {
+    clearTimeout(quietTimer);
+    nudged = false;
+    controller?.abort();
+    controller = new AbortController();
+    const { signal } = controller;
+    running = running.then(() => answer(text, signal)).catch((e) => console.error('Answer failed:', e.message));
   }
 
   ws.on('message', (raw) => {
@@ -87,19 +126,29 @@ function handleCall(ws, { client, model, send }) {
       return;
     }
     if (msg.type === 'setup') {
-      conversation = new Conversation({ client, model, sendText: createTexter({ to: msg.from, send }) });
-    } else if (msg.type === 'prompt' && msg.last && msg.voicePrompt?.trim() && conversation) {
+      conversation = new Conversation({ client, model, sendText: createTexter({ to: msg.from, send }), stormStatus });
+      waitForCaller(GREETING.length);
+    } else if (!conversation) {
+      if (msg.type === 'error') console.error('Relay error:', msg.description);
+    } else if (msg.type === 'prompt' && !msg.last) {
+      waitForCaller();
+    } else if (msg.type === 'prompt' && msg.voicePrompt?.trim()) {
+      hear(msg.voicePrompt);
+    } else if (msg.type === 'dtmf' && KEYS[msg.digit]) {
+      hear(KEYS[msg.digit]);
+    } else if (msg.type === 'interrupt') {
       controller?.abort();
-      controller = new AbortController();
-      const { signal } = controller;
-      running = running.then(() => answer(msg.voicePrompt, signal)).catch((e) => console.error('Answer failed:', e.message));
-    } else if (msg.type === 'interrupt' && conversation) {
-      controller?.abort();
-      running = running.then(() => conversation.noteInterrupt(msg.utteranceUntilInterrupt));
+      // If they cut off "Are you still there?", they did hear the reply before it.
+      if (!nudged) running = running.then(() => conversation.noteInterrupt(msg.utteranceUntilInterrupt));
+      waitForCaller();
     } else if (msg.type === 'error') {
       console.error('Relay error:', msg.description);
     }
   });
-  ws.on('close', () => controller?.abort());
+  ws.on('close', () => {
+    clearTimeout(quietTimer);
+    clearTimeout(callTimer);
+    controller?.abort();
+  });
   ws.on('error', (e) => console.error('Socket error:', e.message));
 }

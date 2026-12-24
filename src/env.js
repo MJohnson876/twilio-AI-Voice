@@ -11,3 +11,5 @@ export function requireEnv(...names) {
 }
 
 export const model = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
+
+export const stormFeed = process.env.STORM_FEED_URL || undefined;

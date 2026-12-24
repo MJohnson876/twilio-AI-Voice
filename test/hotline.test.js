@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import twilio from 'twilio';
 import WebSocket from 'ws';
@@ -7,6 +8,7 @@ import { Conversation, FALLBACK } from '../src/agent.js';
 import { findShelters, matchParish, shelterData } from '../src/data.js';
 import { createHotline } from '../src/server.js';
 import { buildText, createTexter } from '../src/sms.js';
+import { createStormWatch, LIVE_FEED } from '../src/storms.js';
 
 // A stand-in for the Claude client that plays back scripted replies.
 function fakeClient(script) {
@@ -104,6 +106,27 @@ test('endless tool use falls back instead of going silent', async () => {
   assert.ok(alternates(c.history));
 });
 
+const melissa = JSON.parse(readFileSync(new URL('./fixtures/melissa-2025-10-27.json', import.meta.url), 'utf8'));
+const feed = (body, status = 200) => async () => new Response(JSON.stringify(body), { status });
+
+test('a real storm is measured from the parish, and an old file is marked as a drill', async () => {
+  const { is_drill: drill, storms } = await createStormWatch({ url: 'https://example.org/old.json', fetch: feed(melissa) })('St. Elizabeth');
+  assert.equal(drill, true);
+  assert.equal(storms.length, 1, 'the Pacific storm in the same file is left out');
+  assert.deepEqual(storms[0], {
+    name: 'Melissa', kind: 'hurricane', category: 5, wind_mph: 175, distance_miles: 110, distance_from: 'St. Elizabeth',
+    moving: 'northwest at 2 miles per hour', updated_at: '2025-10-28T00:00:00.000Z',
+  });
+});
+
+test('no storms is different from not knowing', async () => {
+  const quiet = await createStormWatch({ url: LIVE_FEED, fetch: feed({ activeStorms: [] }) })();
+  assert.deepEqual([quiet.is_drill, quiet.storms], [false, []]);
+  for (const fetch of [feed({}, 503), feed({}), async () => { throw new Error('offline'); }]) {
+    assert.deepEqual(await createStormWatch({ fetch })(), { error: 'storm_information_unavailable' });
+  }
+});
+
 const authToken = 'test-token';
 const host = 'hotline.example';
 const sign = (url, params = {}) => twilio.getExpectedTwilioSignature(authToken, url, params);
@@ -118,6 +141,12 @@ before(async () => {
   port = server.address().port;
 });
 after(() => server.close());
+
+async function openCall(on = port) {
+  const ws = new WebSocket(`ws://localhost:${on}/relay`, { headers: { 'X-Twilio-Signature': sign(`wss://${host}/relay`) } });
+  await once(ws, 'open');
+  return ws;
+}
 
 test('/voice returns Conversation Relay TwiML only for signed requests', async () => {
   const post = (signature) =>
@@ -146,8 +175,7 @@ test('a full call: question, lookup, text message, interruption', async () => {
     { text: 'one two three four five six seven eight nine ten', slow: true },
     { text: 'Go ahead.' },
   );
-  const ws = new WebSocket(`ws://localhost:${port}/relay`, { headers: { 'X-Twilio-Signature': sign(`wss://${host}/relay`) } });
-  await once(ws, 'open');
+  const ws = await openCall();
   const inbox = [];
   let wake = () => {};
   ws.on('message', (d) => { inbox.push(JSON.parse(d)); wake(); });
@@ -170,4 +198,40 @@ test('a full call: question, lookup, text message, interruption', async () => {
   ws.send(JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: 'one' }));
   assert.equal(await ask('wait'), 'Go ahead.');
   ws.close();
+});
+
+test('pressing a key works like speaking', async () => {
+  const requests = [];
+  const ws = await openCall();
+  script.push({ text: 'Which parish?' });
+  ws.send(JSON.stringify({ type: 'setup', from: '+18765550100' }));
+  ws.send(JSON.stringify({ type: 'dtmf', digit: '1' }));
+  ws.on('message', (d) => requests.push(JSON.parse(d)));
+  while (!requests.at(-1)?.last) await new Promise((r) => { ws.once('message', r); });
+  assert.equal(requests.map((m) => m.token).join(''), 'Which parish?');
+  assert.equal(script.length, 0);
+  ws.close();
+});
+
+test('a silent caller is asked once, then the call ends politely', async (t) => {
+  const quick = createHotline({ client: fakeClient([]), host, authToken, silence: { quietMs: 20, perChar: 0 } });
+  quick.listen(0);
+  await once(quick, 'listening');
+  t.after(() => quick.close());
+  const ws = await openCall(quick.address().port);
+  const inbox = [];
+  ws.on('message', (d) => inbox.push(JSON.parse(d)));
+  ws.send(JSON.stringify({ type: 'setup', from: '+18765550100' }));
+  while (inbox.length < 2) await once(ws, 'message');
+  assert.match(inbox[0].token, /still there/);
+  assert.equal(inbox[1].type, 'end');
+  ws.close();
+
+  const params = { HandoffData: inbox[1].handoffData, SessionStatus: 'ended' };
+  const res = await fetch(`http://localhost:${port}/ended`, {
+    method: 'POST',
+    headers: { 'X-Twilio-Signature': sign(`https://${host}/ended`, params), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params),
+  });
+  assert.match(await res.text(), /<Say>.*Goodbye.*<Hangup\/>/);
 });

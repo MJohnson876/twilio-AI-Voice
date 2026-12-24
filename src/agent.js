@@ -2,7 +2,18 @@ import { advice, findShelters, PARISHES } from './data.js';
 
 export const GREETING =
   'Hurricane hotline. This is an automated assistant. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
-  'I can help you find a shelter or get ready for a storm. Which parish are you in?';
+  'You can talk to me, or press 1 for shelters, 2 for storm news, or 3 to get ready. Which parish are you in?';
+
+export const STILL_THERE = 'Are you still there? You can speak, or press 1 for shelters, 2 for storm news, or 3 to get ready.';
+
+export const GOODBYE = 'Thank you for calling the hurricane hotline. Goodbye, and stay safe.';
+
+// Keys work when the line is too noisy for speech.
+export const KEYS = {
+  1: 'I pressed 1. I want to find a shelter.',
+  2: 'I pressed 2. I want to know if a storm is near Jamaica now.',
+  3: 'I pressed 3. I want to get ready for a hurricane.',
+};
 
 export const FALLBACK =
   'Sorry, I am having trouble right now. If you are in danger, call 1 1 9, or 1 1 0 for fire or ambulance. Otherwise, please try me again in a moment.';
@@ -20,7 +31,9 @@ Safety rules, which come before everything else:
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance or whether it is open. Tell callers to confirm a shelter is open before they travel, and never tell anyone to travel during a storm.
 - If is_sample_data is true, say clearly that this is a test and the shelters are not real.
 - If no shelter is found, say so, and suggest the parish municipal corporation, O D P E M or the radio.
-- Only give preparation advice returned by get_advice. You have no live weather: for forecasts and warnings, send callers to the radio or the Meteorological Service.
+- Only give preparation advice returned by get_advice.
+- For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
+- If is_drill is true, say "this is a drill" before any storm details. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
 - Do not give medical advice beyond calling 1 1 0 or going to a clinic.
 
 Texts: after giving shelters or advice, offer to text the details. Call text_details only after the caller says yes. Say it was sent only if the result is ok. If it was not, say so and read out the key details slowly instead.
@@ -38,6 +51,11 @@ export const TOOLS = [
       properties: { parish: { type: 'string', enum: PARISHES }, community: { type: 'string' } },
       required: ['parish'],
     },
+  },
+  {
+    name: 'get_storm_status',
+    description: 'Storms active in the Atlantic and Caribbean right now: strength, movement and distance from the parish, or from the nearest parish if none is given.',
+    input_schema: { type: 'object', properties: { parish: { type: 'string', enum: PARISHES } } },
   },
   {
     name: 'get_advice',
@@ -61,13 +79,14 @@ export const TOOLS = [
 const MAX_ROUNDS = 4;
 
 export class Conversation {
-  constructor({ client, model, sendText }) {
-    Object.assign(this, { client, model, sendText });
+  constructor({ client, model, sendText, stormStatus }) {
+    Object.assign(this, { client, model, sendText, stormStatus });
     this.history = [];
   }
 
   async runTool({ name, input }) {
     if (name === 'find_shelters') return findShelters(input.parish, input.community);
+    if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') return { topic: input.topic, advice: advice[input.topic] ?? [] };
     if (name === 'text_details') return this.sendText(input);
     return { error: 'unknown_tool' };

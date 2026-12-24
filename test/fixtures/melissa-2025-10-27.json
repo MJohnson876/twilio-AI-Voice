@@ -1,0 +1,41 @@
+{
+  "activeStorms": [
+    {
+      "id": "al132025",
+      "binNumber": "AT3",
+      "name": "Melissa",
+      "classification": "HU",
+      "intensity": "150",
+      "pressure": "909",
+      "latitude": "16.6N",
+      "longitude": "78.6W",
+      "latitudeNumeric": 16.6,
+      "longitudeNumeric": -78.6,
+      "movementDir": 305,
+      "movementSpeed": 2,
+      "lastUpdate": "2025-10-28T00:00:00.000Z",
+      "stormSurgeWatchWarningGIS": null,
+      "potentialStormSurgeFloodingGIS": null,
+      "peakSurgeKML": null
+    },
+    {
+      "id": "ep182025",
+      "binNumber": "EP3",
+      "name": "Sonia",
+      "classification": "TS",
+      "intensity": "35",
+      "pressure": "1005",
+      "latitude": "14.1N",
+      "longitude": "121.6W",
+      "latitudeNumeric": 14.1,
+      "longitudeNumeric": -121.6,
+      "movementDir": 275,
+      "movementSpeed": 7,
+      "lastUpdate": "2025-10-27T21:00:00.000Z",
+      "windWatchesWarnings": null,
+      "stormSurgeWatchWarningGIS": null,
+      "potentialStormSurgeFloodingGIS": null,
+      "peakSurgeKML": null
+    }
+  ]
+}
