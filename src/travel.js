@@ -141,17 +141,6 @@ const driveSentences = (from, minutes, closures, delays) => [
   ...delays.map((i) => `${sentence(i)}, and that time allows for it.`),
 ].filter(Boolean).join(' ');
 
-function mainRoads(stretches) {
-  const byName = new Map();
-  let total = 0;
-  for (const e of stretches) {
-    total += edges[e + 2];
-    const name = names[edges[e + 4]];
-    if (name) byName.set(name, (byName.get(name) ?? 0) + edges[e + 2]);
-  }
-  return [...byName].filter(([, m]) => m > total / 5).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
-}
-
 /**
  * Returns lookup(parish, spoken), which gives { place, to }: where the caller is, and to(shelter), the drive there.
  * incidents is null when there is no source of road news, and the caller must then be told that we cannot check.
@@ -204,7 +193,6 @@ export function createTravel({ incidents = null } = {}) {
         drive_minutes: drive,
         miles,
         say_walk: walkSentence(miles),
-        mostly_along: mainRoads(way),
         ...(closures.length && { closed_on_the_usual_way: closures.map(summary), usual_drive_minutes: roundUp(minutes(usual)) }),
         ...(on(way).length && { delays_on_the_way: on(way).map(summary) }),
       };

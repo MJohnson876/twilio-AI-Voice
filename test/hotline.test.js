@@ -360,7 +360,6 @@ test('a closed road is named, and the time is for another way', () => {
   const way = drive('St. Catherine', 'Waterford', 'st-catherine-81');
   assert.deepEqual(way.closed_on_the_usual_way.map((i) => i.road), ['Southern Parade']);
   assert.ok(way.drive_minutes > way.usual_drive_minutes);
-  assert.ok(!way.mostly_along.includes('Southern Parade'));
   assert.equal(way.road_news, 'simulated');
 });
 
