@@ -615,7 +615,31 @@ test('danger comes before a waiting request, and the request is still asked abou
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Please hang up now and call 1 1 9, or 1 1 0.' }, { text: 'I am sorry.' }], createRequests());
   await collect(c.respond('We need water'));
   assert.equal(await collect(c.respond('the water is rising')), 'Please hang up now and call 1 1 9, or 1 1 0.');
-  assert.match(await collect(c.respond('I called them')), /Shall I add it/);
+  assert.match(await collect(c.respond('I called them')), /1 1 9, or 1 1 0.*Shall I add it/);
+});
+
+test('only a clear no drops a request', async () => {
+  const after = async (words) => {
+    const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Okay.' }], createRequests());
+    await collect(c.respond('We need a ride'));
+    return collect(c.respond(words));
+  };
+  for (const words of ['No', 'no thanks', 'No, never mind', "Don't add it", 'no man', 'cancel that']) assert.match(await after(words), /left your request off/, words);
+  for (const words of ["I don't have a car", 'No, four people', 'nobody is hurt', "we don't want to stay here"]) assert.match(await after(words), /Shall I add it/, words);
+});
+
+test('when someone is hurt, every reply has the numbers and none hints that help is coming', async () => {
+  const hurt = { ...NEED, needs: ['medical_care'], injured: true };
+  const { c } = caller([
+    { tool: 'report_need', input: hurt }, { text: '' },
+    { text: 'I am sorry. Keep pressure on his wound until help reaches you. An ambulance is on its way.' },
+    { text: 'Please say yes, or call 1 1 9 or 1 1 0.' },
+  ], createRequests());
+  await collect(c.respond('my brother is bleeding'));
+  assert.equal(await collect(c.respond('I cannot get through')), 'I am sorry. For real help, call 1 1 9, or 1 1 0 for fire or ambulance. Your request is not on the practice board yet. Shall I add it? Please say yes or no.');
+  assert.match(await collect(c.respond('just him')), /1 1 0\. Your request is not on the practice board yet/);
+  const fine = talk([{ text: 'Nobody can be sent, so no help is coming from this line. The coordinator can help you get there. Stay inside until the storm passes.' }]).c;
+  assert.match(await collect(fine.respond('hi')), /^Nobody.*storm passes\.$/);
 });
 
 test('a yes does not count if the caller talked over the read-back', async () => {
@@ -633,7 +657,7 @@ test('the AI cannot say that a request was added when nothing was', async () => 
   for (const claim of ['I have noted that for you.', 'Your request for St. Elizabeth is on the board.', 'It has been added.', 'I passed it on.']) {
     assert.equal(await say(`Okay. ${claim}`), 'Okay. Nothing has been added to the board.', claim);
   }
-  for (const fine of ['Shall I add a request to the practice board?', 'I can add a request to the board.', 'It is not on the board.', 'Black River High School is open.']) assert.equal(await say(fine), fine);
+  for (const fine of ['Shall I add a request to the practice board?', 'I can add a request to the board.', 'It is not on the board.', 'Say yes when the system asks, so the request goes on the board.', 'Black River High School is open.']) assert.equal(await say(fine), fine);
   const requests = createRequests();
   requests.add(readNeed(NEED).need, '+18765550100');
   assert.equal(await say('Your request is on the board.', requests), 'Your request is on the board.');
@@ -654,7 +678,8 @@ test('anything but a clear yes goes back to the agent, and nothing is added', as
   const requests = createRequests();
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '[NEED]' }, { text: 'What should I change?' }, { text: 'Hello.' }], requests);
   await collect(c.respond('We need water'));
-  assert.equal(await collect(c.respond('No')), 'What should I change?');
+  assert.match(await collect(c.respond('No')), /^What should I change\? I have left your request off the board/);
+  assert.match(c.history.at(-1).content.at(-1).text, /\[LEFT OFF\]$/);
   await collect(c.respond('Yes')); // answers the new question, not the old one
   assert.equal(requests.list().length, 0);
 });

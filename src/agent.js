@@ -71,7 +71,7 @@ Safety rules, which come before everything else:
   - Then call report_need. The phone system reads the details to the caller and asks them to agree, so write nothing after it. If they correct or add something, call report_need again with all the details. Where the caller heard this, your earlier turn shows [NEED].
   - Until you see [ADDED], the request is not on the board, whatever the caller says. The phone system asks for a yes again by itself.
   - If the caller asks for someone to come or to carry them somewhere, first say that nobody can be sent from this practice line. Then offer to add a request for a ride to the board.
-  - The phone system adds the request itself after a clear yes, and tells the caller its number. Where that happened, your earlier turn shows [ADDED]. It is true: the request is on the board, so never doubt it, apologise for it or take it back. If they ask about it or its number, call check_request. [NOT ADDED] means the board could not take it, and the caller was told. Never write either of these yourself, and never say or suggest that help, a team or a coordinator is coming. This is a practice line.
+  - The phone system adds the request itself after a clear yes, and tells the caller its number. Where that happened, your earlier turn shows [ADDED]. It is true: the request is on the board, so never doubt it, apologise for it or take it back. If they ask about it or its number, call check_request. [NOT ADDED] means the board could not take it, and the caller was told. [LEFT OFF] means the caller did not agree, so the phone system left the request off the board and told them. That is true too. Never write any of these yourself, and never say or suggest that help, a team or a coordinator is coming. This is a practice line.
   - If the caller asks what happened to their request, call check_request and write [REQUEST] as a sentence of its own.
 - If the caller asks which hospitals are working or where to get water, call get_help_points and write [POINTS] as a sentence of its own. Never name a hospital or a water point yourself.
 - For how to make water safe, or illness after flooding, call get_advice with water or illness and write [ADVICE] as a sentence of its own. It has the amounts of bleach for a litre and for a bucket, so use it for any question about how much. If the caller says how strong their bleach is, call it again, and never judge a strength yourself. Add nothing to what [ADVICE] says. Never say an amount of bleach or a boiling time yourself.
@@ -171,12 +171,23 @@ function percentIn(spoken) {
   return found ? Number(found[1]) || NUMBER_WORDS[found[1]] || null : null;
 }
 
-const DECLINES = /^\W*(no|nah|nope)\b|\b(don't|do not|never ?mind|cancel|forget (it|that)|leave (it|that)|not now)\b/i;
+// Only a clear refusal. "I don't have a car" and "No, four people" are answers, not a no.
+const REFUSALS = [
+  /^\W*(no|nah|nope)(\W+(no|thanks?|thank you|please|man|sir|miss|sah|not now))*\W*$/i,
+  /^\W*(no\W+)?(never ?mind|cancel|forget (it|that)|leave (it|that)|not now)\b/i,
+  /\b(don't|do not) (add|put|post|send|do) (it|that|me|my|us|our|the)\b/i,
+];
 
 // The model has said that a request was on the board when it was not. Rules in the prompt did not stop it.
 const CLAIM = /\b(on|to|onto) the (practice |coordinators' |coordinator )?(board|list)\b|\b(added|noted|logged|recorded|submitted|registered|saved|taken down|written down)\b|\bpassed (it|that|this|your)\b/i;
-const NOT_A_CLAIM = /\?|n't\b|\b(not|no|nothing|never|cannot|can|could|would|shall|if|once|until|before)\b/i;
+const NOT_A_CLAIM = /\?|n't\b|\b(not|no|nothing|never|cannot|can|could|would|shall|if|once|until|before|when|say yes)\b/i;
 const claimsAdded = (sentence) => CLAIM.test(sentence) && !NOT_A_CLAIM.test(sentence);
+
+// The model has also hinted that help was coming, and given first aid of its own.
+const HELP_COMING = /\b(help(?! (you|me|with|find))|ambulance|someone|somebody|teams?|responders|rescuers)\b[^.?!]*\b(reach(es)? you|arrives?|comes|comes? (to|for) you|is coming|are coming|gets (there|here|to you)|on (its|their|the) way)\b/i;
+const NOBODY = /n't\b|\b(no|nobody|not|cannot|never)\b/i;
+const FIRST_AID = /\b(pressure on|press (hard |firmly )?on|tourniquet)\b/i;
+const unsafe = (sentence) => FIRST_AID.test(sentence) || (HELP_COMING.test(sentence) && !NOBODY.test(sentence));
 
 // Up to the end of a sentence, but not at the dot in "St. Elizabeth".
 const SENTENCE = /^[^]*?(?<!\b(?:St|Mt|Dr|Mr|Mrs|P|O|A))[.?!]["']?\s+/;
@@ -186,14 +197,17 @@ const NEED = '[NEED]';
 const REQUEST = '[REQUEST]';
 const ADDED = '[ADDED]'; // in the history only, because the model took back words it did not remember writing
 const NOT_ADDED = '[NOT ADDED]';
+const WAS_LEFT_OFF = '[LEFT OFF]';
+const RECORDS = [ADDED, NOT_ADDED, WAS_LEFT_OFF];
 const POINTS = '[POINTS]';
 const ADVICE = '[ADVICE]';
 const REAL_HELP = 'For real help, call 1 1 9, or 1 1 0 for fire or ambulance.';
 const ASK = "Shall I put that on the coordinators' practice board, with the last four digits of your number? Please say yes or no.";
 const ASK_AGAIN = 'Your request is not on the practice board yet. Shall I add it? Please say yes or no.';
-const LEFT_OFF = 'I have left your request off the board. You can ask me to add it at any time.';
+const LEFT_OFF = 'I have left your request off the board. If something was wrong, tell me, and I will read it to you again.';
 const NOTHING_ADDED = 'Nothing has been added to the board.';
 const MAX_ASK_AGAIN = 2;
+const HANG_UP = /\bhang up now\b/i;
 const SAY_AGAIN = 'Sorry, I did not catch that. Please say it again.';
 const NO_BOARD = `I cannot take requests right now. ${REAL_HELP}`;
 // Amounts and symptoms are said word for word.
@@ -218,6 +232,8 @@ export class Conversation {
     this.need = null; // taken down, but not agreed to yet
     this.justTaken = false;
     this.lastWords = null;
+    this.hurt = false; // someone in this call is hurt or in danger
+    this.giveNumbers = false; // this reply must have the emergency numbers
     this.correct = false; // a false claim was stopped in this turn
     this.needWords = null; // the read-back, if the caller must hear it at the end of this turn
     this.needHeard = false; // they have heard all the details
@@ -291,6 +307,7 @@ export class Conversation {
     this.needHeard = false;
     this.justTaken = true;
     this.askedAgain = 0;
+    if (need.injured || need.needs.includes('rescue')) this.hurt = true;
     const urgent = need.injured || need.needs.includes('rescue') ? `${REAL_HELP} ` : '';
     this.needWords = `${urgent}This is a practice line, so nobody will be sent. Here is what I have. ${describe(need)} ${ASK}`;
     return { ok: true, next: 'the_phone_system_reads_it_back_now', ...(!need.at && { place_not_on_our_map: true }) };
@@ -339,7 +356,7 @@ export class Conversation {
 
   #sayMarker(marker) {
     // If the model writes this itself, ask again, or say what is really on the board.
-    if (marker === ADDED || marker === NOT_ADDED) return this.need ? '' : this.#progress();
+    if (RECORDS.includes(marker)) return this.need ? '' : this.#progress();
     if (marker === NEED) return ''; // said at the end of the turn, because the model may write it too early
     const say = this.markers.get(marker);
     if (!say) {
@@ -366,6 +383,11 @@ export class Conversation {
           this.correct = true;
           continue;
         }
+        if (unsafe(sentence)) {
+          console.error('Stopped first aid, or a hint that help was coming');
+          this.giveNumbers = true;
+          continue;
+        }
         kept.push(sentence);
         ready += sentence.replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayMarker(marker)).replace(/\s+/g, ' ');
       }
@@ -385,12 +407,12 @@ export class Conversation {
     if (!this.need) return words ?? (correct ? NOTHING_ADDED : '');
     if (declined && !words) {
       this.need = null;
-      return correct ? LEFT_OFF : '';
+      return LEFT_OFF;
     }
     const justTaken = this.justTaken;
     this.justTaken = false;
     // Do not follow emergency numbers with an old question. The request waits until the next turn.
-    if (/1 1 9/.test(reply) && !justTaken) {
+    if (HANG_UP.test(reply) && !justTaken) {
       if (!this.needHeard) this.needWords = words;
       return '';
     }
@@ -412,7 +434,7 @@ export class Conversation {
     this.heard = userText;
     const percent = percentIn(userText);
     if (percent) this.otherBleach = percent < 3 || percent > 5;
-    const declined = DECLINES.test(userText.replaceAll('’', "'"));
+    const declined = REFUSALS.some((no) => no.test(userText.replaceAll('’', "'")));
     const asked = this.readBack;
     this.readBack = false;
     // The model never adds a request. It could do so without a clear yes, or say that it had when it had not.
@@ -472,7 +494,12 @@ export class Conversation {
         if (message.stop_reason !== 'tool_use') {
           const readsBack = Boolean(this.need);
           ending = this.#ending(partial, declined);
-          if (ending) partial = `${partial.replace(/\[NEED\][.,]?/g, '').trim()} ${readsBack && this.need ? NEED : ending}`.trim();
+          if (HANG_UP.test(partial)) this.hurt = true;
+          const numbers = (this.hurt || this.giveNumbers) && !/1 1 9/.test(partial + ending) ? REAL_HELP : '';
+          this.giveNumbers = false;
+          const record = ending === LEFT_OFF ? WAS_LEFT_OFF : readsBack && this.need && ending ? NEED : ending;
+          ending = `${numbers} ${ending}`.trim();
+          if (ending) partial = [partial.replace(/\[NEED\][.,]?/g, '').trim(), numbers, record].filter(Boolean).join(' ');
           else if (!spoke) ending = partial = wrote ? SAY_AGAIN : FALLBACK;
           else if (!partial.trim()) partial = '(Nothing more was said.)'; // the history cannot hold an empty turn
         }
@@ -524,7 +551,8 @@ export class Conversation {
       }
     }
     const last = this.history.at(-1);
-    const system = [ADDED, NOT_ADDED].find((m) => last?.content === m); // still true, however little they heard
-    if (last?.role === 'assistant') last.content = `${system ?? (heard ?? '').trim()} (The caller interrupted here.)`.trim();
+    const written = Array.isArray(last?.content) ? last.content.map((b) => b.text ?? '').join(' ') : last?.content ?? '';
+    const system = RECORDS.find((m) => written.endsWith(m)); // still true, however little they heard
+    if (last?.role === 'assistant') last.content = `${system === ADDED || system === NOT_ADDED ? system : [(heard ?? '').trim(), system].filter(Boolean).join(' ')} (The caller interrupted here.)`.trim();
   }
 }
