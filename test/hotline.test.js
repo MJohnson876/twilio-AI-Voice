@@ -1082,7 +1082,7 @@ test('instant answers fit what was said', () => {
     flood: ["i can't wait i need to cross the river now", 'the bridge is under water can i drive over it', 'the road flood out can i drive through it', 'mi a go walk cross di river', 'the water only reach my knee can i walk through'],
     earthquake_now: ['the place shaking right now', 'everything shaking lord have mercy', 'earthquake a gwaan now'],
     fire: ['fire ketch mi kitchen', 'the stove catch fire'],
-    tsunami: ['big wave a come in from the sea'],
+    tsunami: ['big wave a come in from the sea', 'the whole place shake up hard in port maria and now the water by the shore looking strange it very low'],
   };
   for (const [topic, lines] of Object.entries(said)) for (const line of lines) assert.equal(topicOf(line), topic, line);
   const ordinary = [
@@ -1143,4 +1143,11 @@ test('a parish after a community is not taken for a street, and shaking that goe
   await collect(quake.respond('the ground is shaking'));
   assert.equal(await collect(quake.respond('it has not stopped')), SPOKEN_ADVICE.earthquake_now);
   assert.equal(await collect(quake.respond('ok it stopped now')), SPOKEN_ADVICE.earthquake_after);
+});
+
+test('nothing follows the advice to go to high ground, whatever order the model worked in', async () => {
+  const find = { tool: 'find_shelters', input: { parish: 'St. Mary', community: 'Port Maria' } };
+  const { c } = talk([find, { text: '[ADVICE tsunami] In this demo, a school is open. Shall I text you the address?' }]);
+  assert.equal(await collect(c.respond('big shake up here and the sea look bad, mi need a shelter')).then((said) => said.trim()), SPOKEN_ADVICE.tsunami);
+  assert.equal((await c.runTool({ name: 'find_shelters', input: find.input })).next_step, 'high_ground_first');
 });

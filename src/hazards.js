@@ -39,7 +39,7 @@ const NOT_NOW = /\b(if|when|whenever|was|were|did|felt|stopped|ago|earlier|yeste
 const SOMEONE_HURT = /\b(trap|trapped|hurt|bleeding|injured|burned|stuck|dead|unconscious|collapsed?|fell)\b/;
 const QUAKE = /\b(earthquakes?|earth quakes?|quakes?|tremors?|aftershocks?)\b/;
 const SHAKING = /\b(shaking|trembling|a shake|a tremble)\b/;
-const GROUND_SHAKING = /\b(ground|earth|land|floor|everything|place)( (is|a|just|really|start|starting|started|keep|keeps|still|to|the|whole)){0,3} (shaking|trembling|shake|tremble)\b/;
+const GROUND_SHAKING = /\b(ground|earth|land|floor|everything|place)( (is|a|just|really|start|starting|started|keep|keeps|still|to|the|whole)){0,3} (shaking|trembling|a shake|a tremble)\b/; // "the place shake up" is over
 const WIND = /\b(wind|breeze|storm|hurricane)\b/;
 const HAPPENING = /\b(right now|happening|gwaan|going on|having an earthquake)\b/;
 const BUILDING_ON_FIRE = /\bfire (ketch|catch|caught) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building)\b|\b(house|home|kitchen|stove|roof|room|shop|school|church|building) (just )?(ketch|catch|caught) (a )?fire\b|\b(house|home|kitchen|stove|roof|room|shop|school|church|building)\b( \w+){0,2} (on fire|a burn|burning)\b|\bfire (in|at|inside) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building|yard)\b/;
@@ -49,6 +49,7 @@ const SEA_PULLED_BACK = new RegExp(
   + String.raw`( (water|level|at|the|beach|is|a|has|have|just|all|it|was|been|really|suddenly|start|started|starting|to))*`
   + String.raw` ((pull|pulls|pulling|pulled|draw|drawing|drew|drawn|go|goes|going|gone|went|move|moving|moved) (\w+ ){0,2}(back|out|away)|reced(e|es|ed|ing))\b`,
 );
+const SEA_STRANGE = /\b(sea|ocean|water (at|on|by|near|from) (the|di) (beach|shore|sea|coast|harbour))\b.*\b(strange|funny|weird|(very|so|real|too) low|drain(ed|ing)?|disappear(ed|ing)?|(gone|go|went) (way |far )?(back|out))\b/;
 const TSUNAMI = /\b(tsunami|tidal wave)s?\b/;
 const COMING = /\b(coming|a come|on (its|the) way|heading|approaching|warning|alert)\b/;
 const ASKS = /^\W*(is|are|will|can|do|does|any|have|has|what|how|where|which)\b/;
@@ -71,7 +72,7 @@ const NO_WARNING = /\b(no|never|cancel\w*|lifted|over|off|normal|calm)\b/;
 /** The danger the caller describes as it happens. The shaking seldom lasts a minute, and a wave may be minutes away. */
 function dangerNow(words) {
   if (SOMEONE_HURT.test(words)) return null;
-  if (SEA_PULLED_BACK.test(words) && !NO_WARNING.test(words) && !/\b(if|when|last|yesterday|ago)\b|n't\b/.test(words)) return 'tsunami';
+  if ((SEA_PULLED_BACK.test(words) || (SEA_STRANGE.test(words) && !WIND.test(words))) && !NO_WARNING.test(words) && !/\b(if|when|last|yesterday|ago)\b|n't\b/.test(words)) return 'tsunami';
   if (NOT_NOW.test(words)) return null;
   if (/\b(big|huge|giant) waves?\b/.test(words) && COMING.test(words) && !WIND.test(words) && !NO_WARNING.test(words) && !ASKS.test(words)) return 'tsunami';
   if (TSUNAMI.test(words) && COMING.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !/(?<!\bthere )\b(is|will) (a|the) (tsunami|tidal)/.test(words)) return 'tsunami';

@@ -231,6 +231,9 @@ const OWN_ADVICE = /\bdrop,? cover\b|\btake cover\b|\baway from (the )?windows\b
 // Up to the end of a sentence, but not at the dot in "St. Elizabeth".
 const SENTENCE = /^[^]*?(?<!\b(?:St|Mt|Dr|Mr|Mrs|P|O|A))[.?!]["']?\s+/;
 
+// Advice is a sentence of its own, even if the model forgot the full stop.
+const AFTER_ADVICE = /^[^]*?\[ADVICE[^\]]*\][.,]?\s+(?=\S)/;
+
 const DAMAGE = '[DAMAGE]';
 const NEED = '[NEED]';
 const REQUEST = '[REQUEST]';
@@ -281,6 +284,7 @@ export class Conversation {
     this.cautioned = false; // and they have heard so
     this.tsunami = false; // they were told to go to high ground
     this.saidHighGround = false; // in this reply
+    this.toldThisTurn = false; // to go to high ground
     this.toldTsunami = false; // they have heard that we cannot check tsunami warnings
     this.now = null; // the danger they were in when they last spoke
     this.topic = null; // the advice looked up in this turn
@@ -485,14 +489,18 @@ export class Conversation {
     if (!topic) return WHICH_DANGER;
     this.toText = { topic };
     // The model understands more ways of saying that a wave may come than our phrases do.
-    if (topic === 'tsunami' && (this.doubt === 'earthquake' || !onlyAsking(this.#heardWords()))) {
-      this.tsunami = true;
-      this.doubt = 'tsunami';
-    }
+    if (topic === 'tsunami') this.#waveMayCome();
     if (topic === 'tsunami' && this.saidHighGround) return ''; // it would be the same again
+    if (topic === 'tsunami') this.toldThisTurn = true;
     if (topic === 'tsunami' && this.toldTsunami) return GO_HIGH; // they know that we cannot check warnings
     if (topic === 'tsunami') this.toldTsunami = true;
     return topic === 'water' && this.otherBleach ? WEAK_OR_STRONG_BLEACH : SPOKEN_ADVICE[topic];
+  }
+
+  #waveMayCome() {
+    if (this.doubt !== 'earthquake' && onlyAsking(this.#heardWords())) return;
+    this.tsunami = true;
+    this.doubt = 'tsunami';
   }
 
   #sayMarker(marker) {
@@ -527,8 +535,9 @@ export class Conversation {
       held += text;
       let ready = '';
       for (;;) {
-        const sentence = held.match(SENTENCE)?.[0] ?? (last ? held : '');
-        if (!sentence) return ready;
+        const whole = held.match(SENTENCE)?.[0] ?? (last ? held : '');
+        if (!whole) return ready;
+        const sentence = whole.match(AFTER_ADVICE)?.[0] ?? whole;
         held = held.slice(sentence.length);
         if (claimsAdded(sentence) && !this.#hasRequest()) {
           console.error('Stopped a false claim that a request was added');
@@ -540,6 +549,7 @@ export class Conversation {
           this.giveNumbers = true;
           continue;
         }
+        if (this.tsunami && this.toldThisTurn) continue; // nothing may follow the advice to go to high ground, least of all a shelter
         if (ABOUT_THE_SYSTEM.test(sentence) || OWN_ADVICE.test(sentence)) continue;
         kept.push(sentence);
         ready += sentence.replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayMarker(marker)).replace(/\s+/g, ' ');
@@ -587,7 +597,7 @@ export class Conversation {
     const turn = [{ role: 'user', content: userText }];
     this.heard = userText;
     this.topic = null;
-    this.saidHighGround = false;
+    this.saidHighGround = this.toldThisTurn = false;
     const words = this.#heardWords();
     const notes = [];
     if (this.tsunami && allClear(words)) {
@@ -596,7 +606,7 @@ export class Conversation {
       notes.push('The caller says that the danger is over. If they want a shelter, call find_shelters again.');
     }
     if (mayBringTsunami(words, this.doubt)) this.tsunami = true;
-    const doubt = doubtIn(words);
+    const doubt = doubtIn(words) === 'tsunami' && onlyAsking(words) ? null : doubtIn(words);
     if (doubt && this.doubt !== 'tsunami') {
       if (doubt !== this.doubt) this.cautioned = false;
       this.doubt = doubt;
@@ -732,6 +742,7 @@ export class Conversation {
           break;
         }
         const calls = message.content.filter((b) => b.type === 'tool_use');
+        if (calls.some((call) => call.name === 'get_advice' && call.input.topic === 'tsunami')) this.#waveMayCome(); // before a shelter search in the same turn
         const results = await Promise.all(calls.map((c) => this.runTool(c)));
         turn.push({
           role: 'user',
