@@ -1,6 +1,6 @@
 import { drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
-import { allClear, answerNow, cannotGetThrough, doubtIn, GO_HIGH, mayBringTsunami, NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
+import { allClear, alreadyShook, answerNow, cannotGetThrough, doubtIn, GO_HIGH, mayBringTsunami, NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
 import { NOT_SAFE, roadNews } from './travel.js';
@@ -485,8 +485,10 @@ export class Conversation {
   }
 
   /** Works from the topic, not from what was looked up last, because the model also writes the marker without looking anything up. */
-  #sayAdvice(topic) {
-    if (!topic) return WHICH_DANGER;
+  #sayAdvice(wanted) {
+    if (!wanted) return WHICH_DANGER;
+    const topic = wanted === 'earthquake_now' && alreadyShook(this.#heardWords()) ? 'earthquake_after' : wanted;
+    if (/^earthquake_(now|after)$/.test(topic)) this.doubt ??= 'earthquake';
     this.toText = { topic };
     // The model understands more ways of saying that a wave may come than our phrases do.
     if (topic === 'tsunami') this.#waveMayCome();
