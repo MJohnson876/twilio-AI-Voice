@@ -1055,7 +1055,6 @@ test('advice is found even when the model writes its marker without looking it u
 test('what the model got wrong after an earthquake is said by the code', async () => {
   const after = talk([]).c;
   await collect(after.respond('the ground is shaking'));
-  assert.equal(answerNow('it has not stopped', after), null);
   assert.equal(await collect(after.respond('It stopped.')), SPOKEN_ADVICE.earthquake_after);
 
   const { c } = talk([{ text: 'Which town is near you?' }]);
@@ -1103,10 +1102,6 @@ test('no shelter is offered after a caller asks if a tsunami is coming', async (
     await collect(c.respond(line));
     assert.equal((await c.runTool({ name: 'find_shelters', input: { parish: 'Portland', community: 'Port Antonio' } })).next_step, 'high_ground_first', line);
   }
-  const { c } = talk([{ text: 'Hello.' }]);
-  await collect(c.respond('the ground is shaking'));
-  await collect(c.respond('it has not stopped'));
-  assert.equal(await collect(c.respond('ok it stopped now')), SPOKEN_ADVICE.earthquake_after);
 });
 
 test('an all clear is heard, and only a real one', () => {
@@ -1123,4 +1118,29 @@ test('replies keep both emergency numbers, and drop advice the model made up', a
   await collect(c.respond('thanks, what else'));
   assert.match(JSON.stringify(client.requests[0].messages), /official_advice/);
   assert.ok(alternates(c.history));
+});
+
+test('shelters wait whenever the model gives tsunami advice for a real danger, but not for a question', async () => {
+  const next = async (line, before) => {
+    const { c } = talk([...(before ? [{ text: 'Hello.' }] : []), { text: '[ADVICE tsunami]' }]);
+    if (before) await collect(c.respond(before));
+    await collect(c.respond(line));
+    return (await c.runTool({ name: 'find_shelters', input: { parish: 'St. Mary', community: 'Annotto Bay' } })).next_step === 'high_ground_first';
+  };
+  assert.equal(await next('Mi feel a big shake a Annotto Bay, yuh think tidal wave a go come?'), true);
+  assert.equal(await next('Strong earthquake just now in Savanna-la-Mar, people saying the sea might come in'), true);
+  assert.equal(await next('what about the sea', 'we just had an earthquake'), true);
+  for (const line of ['tsunami', 'how do I prepare for a tsunami', 'what should I do in a tsunami']) assert.equal(await next(line), false, line);
+});
+
+test('a parish after a community is not taken for a street, and shaking that goes on gets the same advice', async () => {
+  const { c, client } = talk([{ text: 'Hello.' }, { text: 'Hello.' }]);
+  await collect(c.respond('four of us in Crawford St Elizabeth need water'));
+  await collect(c.respond('I am in St. Mary'));
+  assert.equal(client.requests[0].messages.at(-1).content, 'four of us in Crawford, Saint Elizabeth need water');
+  assert.equal(client.requests[1].messages.at(-1).content, 'I am in Saint Mary');
+  const quake = talk([]).c;
+  await collect(quake.respond('the ground is shaking'));
+  assert.equal(await collect(quake.respond('it has not stopped')), SPOKEN_ADVICE.earthquake_now);
+  assert.equal(await collect(quake.respond('ok it stopped now')), SPOKEN_ADVICE.earthquake_after);
 });

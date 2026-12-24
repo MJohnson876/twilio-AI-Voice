@@ -1,6 +1,6 @@
 import { drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
-import { allClear, answerNow, cannotGetThrough, doubtIn, GO_HIGH, mayBringTsunami, NO_SHELTER_YET, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
+import { allClear, answerNow, cannotGetThrough, doubtIn, GO_HIGH, mayBringTsunami, NO_SHELTER_YET, onlyAsking, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
 import { NOT_SAFE, roadNews } from './travel.js';
@@ -267,6 +267,10 @@ const NO_ROAD_NEWS = 'I cannot check for road closures, so check the radio befor
 // The whole reply has to be a yes. "Yes, but can I walk there?" is not one.
 const YES = /^(((yes|yeah|yeh|yea|yep|yah|ya|yuh|ok|okay|aright|alright|all right|sure|of course|please|go ahead|go on|do it|do that|do|then|man|mon|sir|miss|ma'am|maam|sah|so|mm hm+|uh huh|i would|i would like that|mi would like that|that would be good|mi want it|i want it) ?)+|(yes|yeah|ya|please) .{0,12}thank(s| you))$/;
 
+// "Crawford St Elizabeth" was taken for Crawford Street.
+const PARISH_AFTER_PLACE = /\b([A-Za-z']+),? +St\.? +(Andrew|Thomas|Mary|Ann|James|Elizabeth|Catherine)\b/g;
+const parishClear = (text) => text.replace(PARISH_AFTER_PLACE, (_, before, parish) => `${before}${/^(in|inna|at|a|from|of|for|to|and|or|near|is|parish)$/i.test(before) ? '' : ','} Saint ${parish}`);
+
 export class Conversation {
   constructor({ client, model, sendText, stormStatus, quakeNews, shelterStatus, travel, incidents = null, points = null, requests = null, phone = null }) {
     Object.assign(this, { client, model, sendText, stormStatus, quakeNews, shelterStatus, travel, incidents, points, requests, phone });
@@ -480,6 +484,11 @@ export class Conversation {
   #sayAdvice(topic) {
     if (!topic) return WHICH_DANGER;
     this.toText = { topic };
+    // The model understands more ways of saying that a wave may come than our phrases do.
+    if (topic === 'tsunami' && (this.doubt === 'earthquake' || !onlyAsking(this.#heardWords()))) {
+      this.tsunami = true;
+      this.doubt = 'tsunami';
+    }
     if (topic === 'tsunami' && this.saidHighGround) return ''; // it would be the same again
     if (topic === 'tsunami' && this.toldTsunami) return GO_HIGH; // they know that we cannot check warnings
     if (topic === 'tsunami') this.toldTsunami = true;
@@ -573,7 +582,8 @@ export class Conversation {
   }
 
   /** Yields the reply piece by piece. Aborting the signal stops it when the caller talks over us. */
-  async *respond(userText, signal) {
+  async *respond(spoken, signal) {
+    const userText = parishClear(spoken);
     const turn = [{ role: 'user', content: userText }];
     this.heard = userText;
     this.topic = null;

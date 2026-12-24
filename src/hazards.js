@@ -53,8 +53,11 @@ const TSUNAMI = /\b(tsunami|tidal wave)s?\b/;
 const COMING = /\b(coming|a come|on (its|the) way|heading|approaching|warning|alert)\b/;
 const ASKS = /^\W*(is|are|will|can|do|does|any|have|has|what|how|where|which)\b/;
 
+/** A question about getting ready, not about a wave that may be on its way. */
+export const onlyAsking = (words) => /\b(if|when|prepare|ready|plan|learn|about tsunamis?|in a tsunami|safety advice)\b|^(a )?tsunamis?$/.test(words);
+
 /** A tsunami and an earthquake in one call, and not a question about getting ready. */
-export const mayBringTsunami = (words, doubt) => TSUNAMI.test(words) && (doubt === 'earthquake' || QUAKE.test(words)) && !NO_WARNING.test(words) && !/\b(if|when|prepare|ready|plan)\b/.test(words);
+export const mayBringTsunami = (words, doubt) => TSUNAMI.test(words) && (doubt === 'earthquake' || QUAKE.test(words)) && !NO_WARNING.test(words) && !onlyAsking(words);
 
 const LANDSLIDE = /\b(land|mud|rock) ?slid(e|es|ing)\b|\bland ?slips?\b|\bcracks? in (the|di) (ground|land|hill|hillside)\b/;
 const HURRICANE = /\b(hurricanes?|storms?)\b/;
@@ -98,6 +101,9 @@ export function answerNow(words, { now, doubt }) {
   if (/\bvolcan/.test(words)) return { say: 'I have no information about volcanoes. I can help with hurricanes, floods, earthquakes, tsunamis, landslides, fires and droughts.' };
   if (SOMEONE_HURT.test(words)) return null;
   if (now === 'earthquake_now' && STOPPED.test(words) && !NEGATIVE.test(words)) return { topic: 'earthquake_after', say: SPOKEN_ADVICE.earthquake_after };
+  if (now === 'earthquake_now' && (NEGATIVE.test(words) || /\bstill\b/.test(words)) && /\b(stop|stopped|over|done|finished|shaking|a shake)\b/.test(words)) {
+    return { now, topic: now, say: SPOKEN_ADVICE.earthquake_now };
+  }
   // The model left out that we cannot check, or made up its own advice.
   if (TSUNAMI.test(words) && COMING.test(words) && !NO_WARNING.test(words) && !/\b(if|when|prepare|ready)\b/.test(words)) return { now: 'tsunami', topic: 'tsunami', say: SPOKEN_ADVICE.tsunami };
   if (doubt && HIGH_GROUND.test(words) && ALREADY_THERE.test(words) && !/\b(need|live|lives)\b/.test(words)) {
@@ -118,7 +124,7 @@ export function sayFirst(words, doubt) {
 }
 
 /** The hazard a caller brings up that makes a shelter doubtful, or null. */
-export const doubtIn = (words) => (TSUNAMI.test(words) ? 'tsunami' : QUAKE.test(words) ? 'earthquake' : LANDSLIDE.test(words) ? 'landslide' : null);
+export const doubtIn = (words) => (TSUNAMI.test(words) ? 'tsunami' : QUAKE.test(words) ? 'earthquake' : LANDSLIDE.test(words) || LAND_MOVING.test(words) ? 'landslide' : null);
 
 /** The advice a caller most likely means, or null. */
 export function topicIn(words) {
