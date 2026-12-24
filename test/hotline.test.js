@@ -1322,6 +1322,11 @@ test('a caller who cannot get through hears the direct lines again', async () =>
   assert.equal(await collect(c.respond('Nobody is answering')), `${LINES_FOR_MAY_PEN} How many people need help?`);
 });
 
+test('a busy emergency number counts as not getting through', () => {
+  for (const words of ['i tried and it is busy', "it's busy", 'it still busy', 'dem busy']) assert.ok(cannotGetThrough(words), words);
+  for (const words of ['the hospital is busy', 'i am busy', 'the road it is busy']) assert.ok(!cannotGetThrough(words), words);
+});
+
 test('a read-back after the direct lines does not give the emergency numbers a third time', async () => {
   const { c } = caller([{ text: HANG_UP_NOW }, { tool: 'report_need', input: { ...NEED, needs: ['rescue'] } }, { text: '' }], createRequests());
   await collect(c.respond('My brother is trapped in Black River'));

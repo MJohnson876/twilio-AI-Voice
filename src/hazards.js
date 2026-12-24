@@ -183,5 +183,5 @@ export const allClear = (words) => /\b(all clear|false alarm|is over|has passed|
   && !/\b(if|when|not|until|but|still|school|storm|hurricane)\b|n't\b/.test(words) && !ASKS.test(words);
 
 /** The caller has tried the emergency numbers. */
-export const cannotGetThrough = (words) => /(\b(not|nobody|no one|cannot|cyaan|nah|no)|n't)\b( \w+){0,3} (answer|answering|pick|picking|through|tru|thru|reach)\b|\bno (answer|signal)\b|\b(just|only|keeps?)( a)? ring(ing)?\b|\b(line|lines|phone) (is |are )?(busy|down|engaged)\b/.test(words)
+export const cannotGetThrough = (words) => /(\b(not|nobody|no one|cannot|cyaan|nah|no)|n't)\b( \w+){0,3} (answer|answering|pick|picking|through|tru|thru|reach)\b|\bno (answer|signal)\b|\b(just|only|keeps?)( a)? ring(ing)?\b|\b(line|lines|phone) (is |are )?(busy|down|engaged)\b|\b(it|it's|dem|they)( (is|are|a|just|still|always))* (busy|engaged)\b/.test(words)
   && !/\b(shelter|road|pipe|water|alone)\b/.test(words);
