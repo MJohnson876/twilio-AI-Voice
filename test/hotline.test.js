@@ -445,10 +445,10 @@ test('road questions get the reports we have, or a plain "cannot check"', async 
 test('every closed road on the usual way is named in one sentence', () => {
   assert.equal(
     drive('St. Catherine', 'Bog Walk', 'st-catherine-81').say,
-    'It is about 45 minutes\' drive from Bog Walk. Bog Walk Gorge and Southern Parade are closed because of flooding, so that time is for another way round.',
+    'Portsmouth Primary School is about 45 minutes\' drive from Bog Walk. Bog Walk Gorge and Southern Parade are closed because of flooding, so that time is for another way round.',
   );
-  assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say, 'It is about 10 minutes\' drive from Black River. High Street in Black River is slow because of fallen trees, and that time allows for it.');
-  assert.equal(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say, 'It is about 5 minutes\' drive from Papine.');
+  assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say, 'Black River High School is about 10 minutes\' drive from Black River. High Street in Black River is slow because of fallen trees, and that time allows for it.');
+  assert.equal(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say, 'Papine High School is about 5 minutes\' drive from Papine.');
 });
 
 test('the drive is spoken from our records, with one radio reminder per call', async () => {
@@ -461,11 +461,11 @@ test('the drive is spoken from our records, with one radio reminder per call', a
   ]);
   c.travel = demoTravel;
   c.incidents = simulatedIncidents;
-  const drive81 = "It is about 10 minutes' drive from Waterford. Southern Parade is closed because of flooding, so that time is for another way round.";
+  const drive81 = "Portsmouth Primary School is about 10 minutes' drive from Waterford. Southern Parade is closed because of flooding, so that time is for another way round.";
   const first = await collect(c.respond('Waterford'));
   assert.equal(first, `Portsmouth Primary School is open. ${drive81} Check the radio before you leave, and avoid flood water. Shall I text you?`);
   assert.ok((await collect(c.respond('how long?'))).startsWith(`${drive81} `));
-  assert.equal(await collect(c.respond('can I walk?')), 'It is about 40 minutes on foot. Go only if officials say it is safe. Southern Parade in Portmore is closed because of flooding.');
+  assert.equal(await collect(c.respond('can I walk?')), 'Portsmouth Primary School is about 40 minutes on foot. Go only if officials say it is safe. Southern Parade in Portmore is closed because of flooding.');
   const seen = JSON.stringify(client.requests[1].messages);
   assert.ok(seen.includes('[DRIVE st-catherine-81]') && !seen.includes('minutes'));
 });
@@ -479,8 +479,8 @@ test('no text is sent until the caller agrees', async () => {
     return sent === 1;
   };
   const offer = 'Shall I text you the details?';
-  for (const heard of ['Yes please', 'ya man', 'Okay.', 'text it to me', 'Can you send me that?']) assert.ok(await tries(offer, heard), heard);
-  for (const heard of ['can I walk there?', 'No thanks', "no, don't text me", 'which one is open?']) assert.ok(!(await tries(offer, heard)), heard);
+  for (const heard of ['Yes please', 'ya man', 'Okay.', 'text it to me', 'Can you send me that?', 'No problem, text it to me', 'of course', 'mi want it', 'Yes, thank you', 'yeah man send it']) assert.ok(await tries(offer, heard), heard);
+  for (const heard of ['can I walk there?', 'yes, but can I walk there?', 'Yes, I have a car', 'send someone to help me', 'is it ok to walk?', 'sure is raining', 'not now', 'No thanks', "no, don't text me", 'which one is open?']) assert.ok(!(await tries(offer, heard)), heard);
   assert.ok(!(await tries('It is open.', 'Okay.')));
   assert.ok(await tries('It is open.', 'Text me the address'));
 });
