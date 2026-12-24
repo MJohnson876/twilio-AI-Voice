@@ -571,10 +571,81 @@ test('if the AI claims a request was added, the caller hears the truth', async (
   const requests = createRequests();
   const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '[NEED]' }, { text: '[ADDED]' }, { text: '[ADDED]' }], requests);
   await collect(c.respond('We need water'));
-  assert.match(await collect(c.respond('Yes, but hurry')), /Shall I put that on/);
+  assert.match(await collect(c.respond('Yes, but hurry')), /not on the practice board yet\. Shall I add it/);
   assert.match(await collect(c.respond('yes')), /^Done/);
   assert.match(await collect(c.respond('did it work?')), /number 1, for Crawford, is still waiting/);
   assert.equal(requests.list().length, 1);
+});
+
+test('the read-back is always spoken once, wherever the AI writes its marker', async () => {
+  const readBack = /^This is a practice line.*Please say yes or no\.$/;
+  for (const script of [
+    [{ text: '[NEED]', tool: 'report_need', input: NEED }, { text: '' }],
+    [{ tool: 'report_need', input: NEED }, { text: '' }],
+    [{ tool: 'report_need', input: NEED }, { text: '[NEED]. [NEED]' }],
+  ]) {
+    const { c } = caller(script, createRequests());
+    const heard = await collect(c.respond('We need water'));
+    assert.match(heard, readBack);
+    assert.equal(heard.split('Here is what I have').length, 2);
+    assert.equal(c.history.at(-1).content.at(-1).text, '[NEED]');
+  }
+});
+
+test('a request waits for its yes through other answers, then is left off', async () => {
+  const start = [{ tool: 'report_need', input: NEED }, { text: '' }];
+  const asks = /Your request is not on the practice board yet\. Shall I add it\? Please say yes or no\.$/;
+  const requests = createRequests();
+  const { c } = caller([...start, { text: 'Your request is on the board for your brother.' }, { text: 'Take your time.' }, { text: 'Okay.' }], requests);
+  await collect(c.respond('He needs water'));
+  const heard = await collect(c.respond('just him, one person'));
+  assert.match(heard, asks);
+  assert.ok(!heard.includes('brother') && !JSON.stringify(c.history).includes('brother'));
+  assert.match(await collect(c.respond('hmm maybe')), asks);
+  assert.match(await collect(c.respond('hmm')), /left your request off the board/);
+  assert.equal(requests.list().length, 0);
+
+  const second = caller([...start, { text: 'Take your time.' }], requests).c;
+  await collect(second.respond('We need water'));
+  await collect(second.respond('hmm maybe'));
+  assert.match(await collect(second.respond('add it please')), /^Done/);
+});
+
+test('danger comes before a waiting request, and the request is still asked about later', async () => {
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Please hang up now and call 1 1 9, or 1 1 0.' }, { text: 'I am sorry.' }], createRequests());
+  await collect(c.respond('We need water'));
+  assert.equal(await collect(c.respond('the water is rising')), 'Please hang up now and call 1 1 9, or 1 1 0.');
+  assert.match(await collect(c.respond('I called them')), /Shall I add it/);
+});
+
+test('a yes does not count if the caller talked over the read-back', async () => {
+  const requests = createRequests();
+  const { c } = caller([{ tool: 'report_need', input: NEED }, { text: '' }, { text: 'Sure.' }], requests);
+  await collect(c.respond('We need water'));
+  c.noteInterrupt('This is a practice line');
+  assert.match(await collect(c.respond('yes')), /Here is what I have\. 3 people/);
+  assert.equal(requests.list().length, 0);
+  assert.match(await collect(c.respond('yes')), /^Done/);
+});
+
+test('the AI cannot say that a request was added when nothing was', async () => {
+  const say = async (text, requests = createRequests()) => collect(caller([{ text }], requests).c.respond('ok'));
+  for (const claim of ['I have noted that for you.', 'Your request for St. Elizabeth is on the board.', 'It has been added.', 'I passed it on.']) {
+    assert.equal(await say(`Okay. ${claim}`), 'Okay. Nothing has been added to the board.', claim);
+  }
+  for (const fine of ['Shall I add a request to the practice board?', 'I can add a request to the board.', 'It is not on the board.', 'Black River High School is open.']) assert.equal(await say(fine), fine);
+  const requests = createRequests();
+  requests.add(readNeed(NEED).need, '+18765550100');
+  assert.equal(await say('Your request is on the board.', requests), 'Your request is on the board.');
+});
+
+test('a bleach strength we have no amounts for gets boiling instead', async () => {
+  const ask = async (words) => {
+    const { c } = talk([{ tool: 'get_advice', input: { topic: 'water' } }, { text: '[ADVICE]' }]);
+    return collect(c.respond(words));
+  };
+  for (const words of ['My bleach is 6 percent', 'it is 8.25%', 'six percent bleach']) assert.match(await ask(words), /^I only have amounts for 3 to 5 percent bleach, so boil the water instead/, words);
+  for (const words of ['my bleach is 5 percent', 'how much bleach?']) assert.match(await ask(words), /2 drops for each litre/, words);
 });
 
 test('anything but a clear yes goes back to the agent, and nothing is added', async () => {
@@ -593,7 +664,7 @@ test('a request that is missing something is not read back', async () => {
   assert.deepEqual((await c.runTool({ name: 'report_need', input: { parish: 'Hanover', community: ' ', needs: ['gold'], people: 0 } })).missing, ['community', 'needs', 'people']);
   c.requests = null;
   await c.runTool({ name: 'report_need', input: NEED });
-  assert.match(c.markers.get('[NEED]'), /cannot take requests/);
+  assert.match(c.needWords, /cannot take requests/);
 });
 
 test('someone hurt is told to call 119 before anything else', async () => {
