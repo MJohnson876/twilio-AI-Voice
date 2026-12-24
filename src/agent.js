@@ -1,6 +1,6 @@
-import { advice, drivesFrom, findShelters, PARISHES } from './data.js';
+import { drivesFrom, findShelters, PARISHES } from './data.js';
 import { damageReport } from './damage.js';
-import { allClear, dangerNow, doubtIn, NO_SHELTER_YET, SHELTER_CAUTIONS, SPOKEN_ADVICE, WEAK_OR_STRONG_BLEACH } from './hazards.js';
+import { allClear, answerNow, cannotGetThrough, doubtIn, GO_HIGH, NO_SHELTER_YET, sayFirst, SHELTER_CAUTIONS, SPOKEN_ADVICE, topicIn, WEAK_OR_STRONG_BLEACH } from './hazards.js';
 import { helpPoints } from './helppoints.js';
 import { agrees, describe, NEEDS, readNeed, VULNERABLE } from './requests.js';
 import { NOT_SAFE, roadNews } from './travel.js';
@@ -26,10 +26,11 @@ export const KEYS = {
   4: 'I pressed 4. I want to report what we need.',
 };
 
+const WHICH_DANGER = 'What is it about? I have advice on hurricanes, floods, earthquakes, tsunamis, landslides, fires and droughts.';
 const KEY_REPLIES = {
   [KEYS[1]]: 'Which parish are you in, and which community or town?',
   [KEYS[2]]: 'Do you want storm news or earthquake news, and which parish are you in?',
-  [KEYS[3]]: 'What is it about? I have advice on hurricanes, floods, earthquakes, tsunamis, landslides, fires and droughts.',
+  [KEYS[3]]: WHICH_DANGER,
   [KEYS[4]]: 'Which parish and community are you in, and what do you need?',
 };
 
@@ -49,8 +50,8 @@ How to speak:
 
 Safety rules, which come before everything else:
 - If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services. Only if they then say that they already called or cannot get through, take a request for help.
-- Two dangers are different, because the caller must act before calling anyone. If the ground is shaking now, call get_advice with earthquake_now. If the sea is pulling back, or a tsunami may be coming, call it with tsunami. Write only [ADVICE]. If someone is trapped or hurt, use the reply above instead.
-- A cut, scrape or nail stick that is not bleeding heavily, including one from flood water, is not that kind of danger. Call get_advice with illness and write [ADVICE] instead. If you cannot tell how bad an injury is, or the bleeding is heavy, use the reply above.
+- Two dangers are different, because the caller must act before calling anyone. If the ground is shaking now, call get_advice with earthquake_now. If the sea is pulling back, or a tsunami may be coming, call it with tsunami. Write only its marker. If someone is trapped or hurt, use the reply above instead.
+- A cut, scrape or nail stick that is not bleeding heavily, including one from flood water, is not that kind of danger. Call get_advice with illness and write its marker instead. If you cannot tell how bad an injury is, or the bleeding is heavy, use the reply above.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance, travel time, road, status or phone number. Never tell anyone to travel during a storm, and never tell a caller to go or head to a shelter. Say only that it is open and how far it is.
 - Shelters come from O D P E M's official list for the season. Their status and coordinator numbers come from a simulated system, and so does road news marked simulated. The first time you give any of these in a call, say "in this demo".
 - Always tell the caller where they stand. Never leave them to find out for themselves whether a shelter is open.
@@ -77,10 +78,11 @@ Safety rules, which come before everything else:
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
 - Where a shelter is comes only from its location, never from where the caller is.
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
-- Only give safety advice returned by get_advice, for the danger the caller has. Advice for a hurricane can be wrong in an earthquake, so never mix them. If you do not know which danger they mean, ask. If it says [ADVICE], write that as a sentence of its own and add nothing to it.
-- If the caller felt an earthquake or asks about one, call get_earthquake_news and write [QUAKE NEWS] as a sentence of its own. Then offer advice on what to do after an earthquake. It is real, never part of the drill. Never say when or whether another will come.
+- Only give safety advice returned by get_advice, for the danger the caller has. Advice for a hurricane can be wrong in an earthquake, so never mix them. If you do not know which danger they mean, ask. It gives a marker, such as [ADVICE flood]. Write that as a sentence of its own, once, and the phone system says the advice. Never write advice, warning signs or tips yourself, before or after it. If they want more, offer to text the full list. For a danger it does not cover, such as a volcano, say that you have no information about it.
+- If the caller has just been in an earthquake, first do what they ask. If they only want to know what to do, call get_advice with earthquake_after. Call get_earthquake_news only if they ask whether there was one, how strong it was or for news, and write [QUAKE NEWS] as a sentence of its own. It is real, never part of the drill. Never say when or whether another will come.
 - You cannot check tsunami, flood or landslide warnings. Say so if asked, and send callers to the radio, O D P E M or the Meteorological Service. Never say that there is no danger, and never name a place as high ground or as safe.
-- If find_shelters returns next_step high_ground_first, write only [ADVICE].
+- If find_shelters returns next_step high_ground_first, write only [HIGH GROUND]. Once the caller says that it is over, search again.
+- Words in brackets at the end of what the caller said come from the phone system. Follow them, and never mention them.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
 - If is_drill is true, first say whether real_storms_now has any real storm near Jamaica. Then say "for this drill" before the details of the storm being replayed. A real storm always matters more than the drill. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
 - If the caller, such as a coordinator or a first responder, asks which areas are worst hit or how badly a place was damaged, call get_damage_report. Then write [DAMAGE] as a sentence of its own. The phone system replaces it with the report. Never write damage figures or name damaged places yourself. If it found something, offer to text the before and after map. It covers Hurricane Melissa in 2025 only, so never use it for a newer storm, to say that a place is unharmed, or to tell someone their home is safe.
@@ -93,9 +95,9 @@ Safety rules, which come before everything else:
   - The phone system adds the request itself after a clear yes, and tells the caller its number. Where that happened, your earlier turn shows [ADDED]. It is true: the request is on the board, so never doubt it, apologise for it or take it back. If they ask about it or its number, call check_request. [NOT ADDED] means the board could not take it, and the caller was told. [LEFT OFF] means the caller did not agree, so the phone system left the request off the board and told them. That is true too. Never write any of these yourself, and never say or suggest that help, a team or a coordinator is coming. This is a practice line.
   - If the caller asks what happened to their request, call check_request and write [REQUEST] as a sentence of its own.
 - If the caller asks which hospitals are working or where to get water, call get_help_points and write [POINTS] as a sentence of its own. Never name a hospital or a water point yourself.
-- For how to make water safe, or illness after flooding, call get_advice with water or illness. The water advice has the amounts of bleach for a litre and for a bucket, so use it for any question about how much. If the caller says how strong their bleach is, call it again, and never judge a strength yourself. Add nothing to what [ADVICE] says. Never say an amount of bleach or a boiling time yourself.
+- For how to make water safe, or illness after flooding, call get_advice with water or illness. The water advice has the amounts of bleach for a litre and for a bucket, so use it for any question about how much. If the caller says how strong their bleach is, call it again, and never judge a strength yourself. Add nothing to it. Never say an amount of bleach or a boiling time yourself.
 - Apart from the request, you cannot call or contact anyone for the caller, so never offer to.
-- Do not give medical advice beyond [ADVICE], calling 1 1 0 or going to a clinic.
+- Do not give medical advice beyond get_advice, calling 1 1 0 or going to a clinic.
 
 Texts: after giving shelters or advice, offer to text the details. Only shelters, advice and the damage map can be texted, so never offer to text storm news, earthquake news, road news, hospitals or water points. Call text_details only after the caller says yes. If they say to send it, text what you last told them. Say it was sent only if the result is ok. If the reason is already_sent, the text is on their phone, so do not mention it or offer it again. If the reason is ask_first, nothing was sent, so just answer the caller and do not mention it. If it was not, say so and read out the key details slowly instead.
 
@@ -231,6 +233,7 @@ const WAS_LEFT_OFF = '[LEFT OFF]';
 const RECORDS = [ADDED, NOT_ADDED, WAS_LEFT_OFF];
 const POINTS = '[POINTS]';
 const ADVICE = '[ADVICE]';
+const HIGH_GROUND = '[HIGH GROUND]';
 const ROAD_NEWS = '[ROAD NEWS]';
 const QUAKE_NEWS = '[QUAKE NEWS]';
 const textKey = ({ topic, shelter_ids: ids = [] }) => JSON.stringify([topic, ids]);
@@ -266,6 +269,9 @@ export class Conversation {
     this.doubt = null; // an earthquake or tsunami the caller brought up, which makes a shelter doubtful
     this.cautioned = false; // and they have heard so
     this.tsunami = false; // they were told to go to high ground
+    this.toldTsunami = false; // they have heard that we cannot check tsunami warnings
+    this.now = null; // the danger they were in when they last spoke
+    this.topic = null; // the advice looked up in this turn
     this.heard = ''; // the caller's latest words
     this.need = null; // taken down, but not agreed to yet
     this.justTaken = false;
@@ -319,8 +325,8 @@ export class Conversation {
     if (NOT_TEXTED.has(name)) this.toText = null; // or a yes would send something older
     if (name === 'find_shelters') {
       if (this.tsunami) {
-        this.markers.set(ADVICE, NO_SHELTER_YET);
-        return { next_step: 'high_ground_first', say: ADVICE };
+        this.markers.set(HIGH_GROUND, NO_SHELTER_YET);
+        return { next_step: 'high_ground_first', say: HIGH_GROUND };
       }
       const { parish, any_match: anyMatch } = input;
       // The model tends to leave the community out when it widens a search, so reuse the last one.
@@ -352,13 +358,10 @@ export class Conversation {
       return { ...(error && { error }), say: QUAKE_NEWS };
     }
     if (name === 'get_advice') {
+      if (!TOPICS.includes(input.topic)) return { error: 'unknown_topic' };
+      this.topic = input.topic;
       this.toText = { topic: input.topic };
-      if (SPOKEN_ADVICE[input.topic]) {
-        this.markers.set(ADVICE, input.topic === 'water' && this.otherBleach ? WEAK_OR_STRONG_BLEACH : SPOKEN_ADVICE[input.topic]);
-        return { topic: input.topic, say: ADVICE };
-      }
-      const tips = advice[input.topic] ?? [];
-      return { topic: input.topic, say_now: tips.slice(0, 3), only_if_they_want_more: tips.slice(3) };
+      return { say: `[ADVICE ${input.topic}]` };
     }
     if (name === 'report_need') return this.#takeDown(input);
     if (name === 'check_request') {
@@ -465,7 +468,19 @@ export class Conversation {
     shelter.travel = { drive: `[DRIVE ${shelter.id}]`, walk: `[WALK ${shelter.id}]`, roads: `[ROADS ${shelter.id}]`, no_open_road, road_problems: [...closed, ...delays] };
   }
 
+  /** Works from the topic, not from what was looked up last, because the model also writes the marker without looking anything up. */
+  #sayAdvice(topic) {
+    if (!topic) return WHICH_DANGER;
+    this.toText = { topic };
+    if (topic === 'tsunami' && this.toldTsunami) return GO_HIGH; // they know that we cannot check warnings
+    if (topic === 'tsunami') this.toldTsunami = true;
+    return topic === 'water' && this.otherBleach ? WEAK_OR_STRONG_BLEACH : SPOKEN_ADVICE[topic];
+  }
+
   #sayMarker(marker) {
+    if (marker === ADVICE) return this.#sayAdvice(this.topic ?? topicIn(this.#heardWords()));
+    const topic = marker.match(/^\[ADVICE (\w+)\]$/)?.[1];
+    if (TOPICS.includes(topic)) return this.#sayAdvice(topic);
     // If the model writes this itself, ask again, or say what is really on the board.
     if (RECORDS.includes(marker)) return this.need ? '' : this.#progress();
     if (marker === NEED) return ''; // said at the end of the turn, because the model may write it too early
@@ -551,24 +566,40 @@ export class Conversation {
   async *respond(userText, signal) {
     const turn = [{ role: 'user', content: userText }];
     this.heard = userText;
+    this.topic = null;
     const words = this.#heardWords();
-    if (allClear(words)) this.tsunami = false;
+    const notes = [];
+    if (this.tsunami && allClear(words)) {
+      this.tsunami = false;
+      this.markers.delete(HIGH_GROUND);
+      notes.push('The caller says that the danger is over. If they want a shelter, call find_shelters again.');
+    }
     const doubt = doubtIn(words);
     if (doubt && this.doubt !== 'tsunami') {
       if (doubt !== this.doubt) this.cautioned = false;
       this.doubt = doubt;
     }
-    // Shaking seldom lasts a minute, and a wave may be minutes away. Neither can wait for the model.
-    const danger = dangerNow(words);
-    if (danger) {
-      if (danger === 'tsunami') this.tsunami = true;
-      this.doubt = danger === 'tsunami' ? 'tsunami' : this.doubt ?? 'earthquake';
+    const urgent = answerNow(words, this);
+    this.now = urgent?.now ?? null;
+    if (urgent) {
+      if (urgent.now === 'tsunami') {
+        this.tsunami = true;
+        this.doubt = 'tsunami';
+      }
+      if (urgent.now === 'earthquake_now') this.doubt ??= 'earthquake';
       this.readBack = this.justOffered = this.offeredText = false;
-      this.toText = { topic: danger };
-      this.history.push(...turn, { role: 'assistant', content: SPOKEN_ADVICE[danger] });
-      yield SPOKEN_ADVICE[danger];
+      this.toText = { topic: urgent.topic };
+      this.history.push(...turn, { role: 'assistant', content: urgent.say });
+      yield urgent.say;
       return;
     }
+    let first = sayFirst(words, this.doubt);
+    if (first && /\bshelters?\b/.test(words) && !this.cautioned) {
+      first += ` ${SHELTER_CAUTIONS[this.doubt]}`;
+      this.cautioned = true;
+    }
+    if (first) notes.push(`The phone system has just said: "${first}" Do not repeat it.`);
+    if (this.hurt && cannotGetThrough(words)) notes.push('The caller tried the emergency numbers and cannot get through. Do not tell them to hang up again. Take a request with report_need now, or ask for the one thing that is missing.');
     const percent = percentIn(userText);
     if (percent) this.otherBleach = percent < 3 || percent > 5;
     const declined = REFUSALS.some((no) => no.test(userText.replaceAll('’', "'")));
@@ -597,6 +628,12 @@ export class Conversation {
     let spoke = false; // the caller heard something
     let done = false;
     let space = ''; // what to put before more words
+    if (notes.length) turn[0].content = `${userText} (${notes.join(' ')})`;
+    if (first) {
+      yield first;
+      spoke = true;
+      space = ' ';
+    }
     try {
       for (let round = 0; round < MAX_ROUNDS; round += 1) {
         partial = '';

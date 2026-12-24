@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import { Conversation, FALLBACK, TOOLS } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData, soundAlike } from '../src/data.js';
 import { damageData, damageReport } from '../src/damage.js';
-import { dangerNow, SPOKEN_ADVICE } from '../src/hazards.js';
+import { answerNow, GO_HIGH, SPOKEN_ADVICE } from '../src/hazards.js';
 import { HINTS, hintsFor, parishIn } from '../src/hearing.js';
 import { demoHelpPoints, helpPoints } from '../src/helppoints.js';
 import { createQuakeWatch } from '../src/quakes.js';
@@ -281,10 +281,8 @@ test('a slow reply starts with "one moment" instead of dead air', async (t) => {
   ws.close();
 });
 
-test('advice comes three tips at a time', async () => {
-  const { c } = talk([]);
-  const { say_now: now, only_if_they_want_more: more } = await c.runTool({ name: 'get_advice', input: { topic: 'kit' } });
-  assert.deepEqual([now.length, more.length], [3, 4]);
+test('spoken advice is short enough to remember', () => {
+  for (const [topic, say] of Object.entries(SPOKEN_ADVICE)) assert.ok(say.split(' ').length <= 75, `${topic}: ${say.split(' ').length} words`);
 });
 
 test('a caller who cannot name a neighbourhood still gets shelters for the town', async () => {
@@ -970,26 +968,29 @@ test('asked about a waiting request in an emergency, we say it is not on the boa
 test('a danger that cannot wait is answered at once, without the model', async () => {
   const said = {
     earthquake_now: ['The ground is shaking!', 'di ground a shake', 'everything on the floor is shaking', 'We are having an earthquake', 'Earthquake right now', 'earthquake, the house is shaking'],
+    fire: ['There is a fire in my kitchen', 'my house is on fire'],
     tsunami: ['the sea is pulling back', 'The sea is going out very far', 'di sea a pull back', 'sea just went way out', 'the water at the beach is receding', 'There is a tsunami coming', 'they said tsunami warning'],
   };
   for (const [danger, lines] of Object.entries(said)) {
-    for (const line of lines) assert.equal(await collect(talk([]).c.respond(line)), SPOKEN_ADVICE[danger], line);
+    for (const line of lines) assert.equal(await collect(talk([]).c.respond(line)), danger === 'tsunami' ? GO_HIGH : SPOKEN_ADVICE[danger], line);
   }
   const model = [
     'What do I do if the ground is shaking', 'the ground was shaking a while ago', 'we just had an earthquake', 'is a tsunami coming', 'is there a tsunami warning',
     'the wind is so strong the house is shaking', 'the flood water is receding', 'the water is going out of the yard', 'the ground is shaking and my son is trapped',
+    'mi feel di ground a shake last night', 'the house is on fire and someone is inside', 'can I walk to get water', 'I went through the flood last year',
     'mi waan go out a di road', 'how do I prepare for an earthquake', 'what should I do when the sea pulls back', 'I am near the sea and need to move out', 'my boat was at sea and I pulled it out',
   ];
-  for (const line of model) assert.equal(dangerNow(line.toLowerCase()), null, line);
+  for (const line of model) assert.equal(answerNow(line.toLowerCase(), {}), null, line);
 });
 
 test('nobody is sent to a shelter while a tsunami is possible', async () => {
   const find = { tool: 'find_shelters', input: { parish: 'St. Catherine', community: 'Waterford' } };
-  const { c } = talk([find, { text: '[ADVICE]' }, find, { text: 'It is open. [DRIVE st-catherine-81]' }]);
+  const { c } = talk([find, { text: '[HIGH GROUND]' }, find, { text: 'It is open. [DRIVE st-catherine-81]' }]);
   await collect(c.respond('the sea is pulling back'));
   assert.match(await collect(c.respond('where is a shelter in Waterford')), /^Please do not go to a shelter yet.*high ground/);
   assert.match(await collect(c.respond('The radio says all clear, I need a shelter')), /^It is open\./);
   assert.equal(c.tsunami, false);
+  assert.match(c.history.at(-4).content, /call find_shelters again/);
 });
 
 test('a shelter after an earthquake comes with a caution, once, and in the text', async () => {
@@ -1031,7 +1032,42 @@ test('every kind of advice can be given and texted', async () => {
   for (const topic of topics) {
     assert.match(buildText({ topic }), /^[A-Z].*:\n- /, topic);
     const result = await talk([]).c.runTool({ name: 'get_advice', input: { topic } });
-    assert.ok(result.say === '[ADVICE]' || result.say_now.length, topic);
+    assert.equal(result.say, `[ADVICE ${topic}]`);
+    assert.equal(await collect(talk([{ text: `[ADVICE ${topic}]` }]).c.respond('hi')), SPOKEN_ADVICE[topic]);
   }
-  for (const spoken of Object.keys(SPOKEN_ADVICE)) assert.ok(topics.includes(spoken), spoken);
+  assert.deepEqual(Object.keys(SPOKEN_ADVICE).sort(), [...topics].sort());
+});
+
+test('advice is found even when the model writes its marker without looking it up', async () => {
+  const say = (line, text = '[ADVICE]') => collect(talk([{ text }]).c.respond(line));
+  assert.equal(await say('tsunami'), SPOKEN_ADVICE.tsunami);
+  assert.equal(await say('how do I get ready for a hurricane'), SPOKEN_ADVICE.hurricane_before);
+  assert.equal(await say('and what about during the storm'), SPOKEN_ADVICE.hurricane_during);
+  assert.equal(await say('my river is flooding'), SPOKEN_ADVICE.flood);
+  assert.match(await say('help me'), /^What is it about/);
+  const { c } = talk([{ text: '[ADVICE tsunami]' }, { text: '[ADVICE tsunami]' }]);
+  assert.match(await collect(c.respond('is a tsunami coming?')), /^I cannot check tsunami warnings/);
+  assert.equal(await collect(c.respond('I live by the beach')), GO_HIGH);
+});
+
+test('what the model got wrong after an earthquake is said by the code', async () => {
+  const after = talk([]).c;
+  await collect(after.respond('the ground is shaking'));
+  assert.equal(await collect(after.respond('It stopped.')), SPOKEN_ADVICE.earthquake_after);
+
+  const { c } = talk([{ text: 'Which town is near you?' }]);
+  const said = await collect(c.respond('My house in Port Royal cracked in the earthquake. Is the shelter safe?'));
+  assert.match(said, /^Get everyone out of a cracked building.*cannot tell whether a shelter building was checked.* Which town is near you\?$/);
+  assert.match(await collect(c.respond('which shelter is on high ground')), /^I cannot tell you how high any place or shelter is\. Go to high ground now/);
+  assert.ok(alternates(c.history));
+});
+
+test('nobody is told that they may cross flood water, and a caller who cannot get through is not sent back', async () => {
+  for (const line of ['can I drive through the water, it is not deep', 'is it safe to cross the river', 'Could we walk across the flood']) {
+    assert.match(await collect(talk([]).c.respond(line)), /^No\. Never walk or drive through flood water/, line);
+  }
+  const { c, client } = talk([{ text: 'Please hang up now and call 1 1 9, or 1 1 0.' }, { text: 'Which community are you in?' }]);
+  await collect(c.respond('my mother is trapped under the wall'));
+  await collect(c.respond("they aren't answering"));
+  assert.match(client.requests[1].messages.at(-1).content, /cannot get through.*report_need/);
 });

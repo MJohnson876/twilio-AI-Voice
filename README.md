@@ -40,7 +40,8 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 The hotline covers hurricanes, floods, earthquakes, tsunamis, landslides, fires and droughts. Advice that is right for one can be wrong for another, so each has its own, condensed from ODPEM's [disaster booklet](https://www.odpem.gov.jm/wp-content/uploads/2019/08/Natural-Disaster-Booklet-wecompress.com_.pdf) and website.
 
-- If a caller says that the ground is shaking or the sea is pulling back, the server gives the advice at once, without waiting for the AI. This and the rest of the urgent advice is said word for word.
+- If a caller says that the ground is shaking or the sea is pulling back, the server gives the advice at once, without waiting for the AI. It does the same if a building is on fire, or a caller asks to cross flood water.
+- All advice is said word for word by the server. In tests the AI sometimes lost it, or added its own.
 - `get_earthquake_news` reads the [US Geological Survey](https://earthquake.usgs.gov/fdsnws/event/1/) feed for the last three days. It is always live, never part of the drill.
 - **There is no feed of tsunami, flood or landslide warnings.** The agent says that it cannot check them, and sends callers to the radio, ODPEM or the Meteorological Service. Every earthquake answer tells people near the sea to go to high ground if they felt strong shaking.
 - ODPEM's shelter list is for the hurricane season and does not say how high a shelter is. So while a tsunami is possible the agent sends nobody to a shelter, and after an earthquake it says that it cannot tell whether the building was checked.
