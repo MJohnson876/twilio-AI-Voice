@@ -56,13 +56,17 @@ function search(shelters, community) {
 }
 
 /** Shelters near a community. Without a match we return none, because a shelter across the parish is no help. */
-export function findShelters(parish, community, data = shelterData) {
+export function findShelters(parish, community, { anyMatch = false, data = shelterData } = {}) {
   const name = matchParish(parish);
   if (!name) return { error: 'unknown_parish', parishes: PARISHES };
   const inParish = data.shelters.filter((s) => s.parish === listedAs(name));
   const base = { parish: name, season: data.season, is_sample_data: data.sample, total_in_parish: inParish.length };
   if (!community) return { ...base, shelters: [], next_step: 'ask_for_community' };
   const near = search(inParish, community);
+  if (near.length > MAX_RESULTS && !anyMatch) {
+    const areas = near.map((s) => (s.serves ?? '').split(',')[0].trim()).filter((a) => a && key(a) !== key(community));
+    return { ...base, shelters: [], total_matches: near.length, next_step: 'ask_for_neighbourhood', neighbourhoods: [...new Set(areas)].slice(0, 4) };
+  }
   if (near.length) return { ...base, shelters: near.slice(0, MAX_RESULTS), total_matches: near.length };
   const elsewhere = [...new Set(search(data.shelters, community).filter((s) => !s.spelling_differs).map((s) => s.parish))];
   return { ...base, shelters: [], next_step: 'ask_for_nearest_town_or_check_parish', same_name_in_other_parishes: elsewhere };

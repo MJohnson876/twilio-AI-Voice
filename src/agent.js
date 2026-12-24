@@ -25,15 +25,15 @@ export const SYSTEM = `You answer a hurricane hotline for people in Jamaica. You
 How to speak:
 - At most three short sentences and about 45 words, counting any question. Then stop. Plain, calm, warm words.
 - No lists, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
-- Callers may speak Jamaican Patois. Understand it, but always answer in clear, simple English, never in Patois.
-- Give at most two shelters or three tips at a time, then offer more. Tell the caller to confirm a shelter is open once, not in every reply.
+- Callers may speak Jamaican Patois. Understand it, but always answer in standard English, because the voice cannot speak Patois properly. For example, if the caller says "Mi deh a Portmore an mi need somewhere fi go", begin "I can help you find a shelter in Portmore.", not "Mi can help".
+- Give at most two shelters or three tips at a time, then offer more. Tell the caller to confirm a shelter is open when you first name it, and do not repeat it after sending the text, which says it too.
 - If you asked which of two things is right and the caller did not say, do not assume. Ask again.
 
 Safety rules, which come before everything else:
 - If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance or whether it is open. Tell callers to confirm a shelter is open before they travel, and never tell anyone to travel during a storm.
 - Shelters come from O D P E M's official list for the season. It does not say which are open today or have room.
-- You need the caller's parish and community to find a shelter. If total_matches is above three, ask only for their neighbourhood. Name two shelters if they cannot narrow it down.
+- You need the caller's parish and community to find a shelter. If next_step is ask_for_neighbourhood, ask which neighbourhood, with two or three examples. If they cannot say, search again with any_match set to true.
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
 - Leave post office codes such as "P.O" and "P.A" out when you say a location.
@@ -55,7 +55,11 @@ export const TOOLS = [
     description: 'Look up official emergency shelters by parish and community, district or town. Each result has the places it serves.',
     input_schema: {
       type: 'object',
-      properties: { parish: { type: 'string', enum: PARISHES }, community: { type: 'string' } },
+      properties: {
+        parish: { type: 'string', enum: PARISHES },
+        community: { type: 'string' },
+        any_match: { type: 'boolean', description: 'True only when the caller cannot name a neighbourhood.' },
+      },
       required: ['parish'],
     },
   },
@@ -92,7 +96,7 @@ export class Conversation {
   }
 
   async runTool({ name, input }) {
-    if (name === 'find_shelters') return findShelters(input.parish, input.community);
+    if (name === 'find_shelters') return findShelters(input.parish, input.community, { anyMatch: input.any_match === true });
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') {
       const tips = advice[input.topic] ?? [];

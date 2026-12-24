@@ -65,7 +65,10 @@ test('shelters are matched by community, town or near spelling', () => {
   assert.deepEqual(names('St Elizabeth', 'black river'), ['Black River High School']);
   assert.deepEqual(names('St. Elizabeth', 'Mount Osborn'), ['Mt. Osborn All Age School']);
   assert.ok(names('Kingston', 'Half Way Tree').length && names('St. Andrew', 'Half Way Tree').length);
-  assert.ok(findShelters('St. Catherine', 'Portmore').total_matches > 3);
+  const portmore = findShelters('St. Catherine', 'Portmore');
+  assert.deepEqual([portmore.shelters, portmore.next_step], [[], 'ask_for_neighbourhood']);
+  assert.ok(portmore.neighbourhoods.length > 1);
+  assert.equal(findShelters('St. Catherine', 'Portmore', { anyMatch: true }).shelters.length, 3);
   assert.equal(findShelters('Portland', 'Port Antonia').shelters[0].spelling_differs, true);
 });
 
