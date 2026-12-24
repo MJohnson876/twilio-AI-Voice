@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import { Conversation, FALLBACK, TOOLS } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData, soundAlike } from '../src/data.js';
 import { damageData, damageReport } from '../src/damage.js';
-import { answerNow, GO_HIGH, SPOKEN_ADVICE } from '../src/hazards.js';
+import { allClear, answerNow, cannotGetThrough, GO_HIGH, SPOKEN_ADVICE } from '../src/hazards.js';
 import { HINTS, hintsFor, parishIn } from '../src/hearing.js';
 import { demoHelpPoints, helpPoints } from '../src/helppoints.js';
 import { createQuakeWatch } from '../src/quakes.js';
@@ -968,6 +968,7 @@ test('asked about a waiting request in an emergency, we say it is not on the boa
 test('a danger that cannot wait is answered at once, without the model', async () => {
   const said = {
     earthquake_now: ['The ground is shaking!', 'di ground a shake', 'everything on the floor is shaking', 'We are having an earthquake', 'Earthquake right now', 'earthquake, the house is shaking'],
+    landslide: ['I heard a rumbling on the hill behind my house, I think a landslide is coming', 'a landslide is starting'],
     fire: ['There is a fire in my kitchen', 'my house is on fire'],
     tsunami: ['the sea is pulling back', 'The sea is going out very far', 'di sea a pull back', 'sea just went way out', 'the water at the beach is receding', 'There is a tsunami coming', 'they said tsunami warning'],
   };
@@ -975,7 +976,8 @@ test('a danger that cannot wait is answered at once, without the model', async (
     for (const line of lines) assert.equal(await collect(talk([]).c.respond(line)), danger === 'tsunami' ? GO_HIGH : SPOKEN_ADVICE[danger], line);
   }
   const model = [
-    'What do I do if the ground is shaking', 'the ground was shaking a while ago', 'we just had an earthquake', 'is a tsunami coming', 'is there a tsunami warning',
+    'What do I do if the ground is shaking', 'the ground was shaking a while ago', 'we just had an earthquake', 'There is no tsunami warning', 'the sea is going back to normal', 'My house is on fire and my baby is in the bedroom', 'There is a fire in my kitchen but we put it out',
+    'Can I get water in Black River', 'Can I walk over to the water tank', 'can I get to the shelter over the river road', 'we cannot cross the river', 'can I cross the bridge over the river', 'is there a landslide warning',
     'the wind is so strong the house is shaking', 'the flood water is receding', 'the water is going out of the yard', 'the ground is shaking and my son is trapped',
     'mi feel di ground a shake last night', 'the house is on fire and someone is inside', 'can I walk to get water', 'I went through the flood last year',
     'mi waan go out a di road', 'how do I prepare for an earthquake', 'what should I do when the sea pulls back', 'I am near the sea and need to move out', 'my boat was at sea and I pulled it out',
@@ -1045,14 +1047,15 @@ test('advice is found even when the model writes its marker without looking it u
   assert.equal(await say('and what about during the storm'), SPOKEN_ADVICE.hurricane_during);
   assert.equal(await say('my river is flooding'), SPOKEN_ADVICE.flood);
   assert.match(await say('help me'), /^What is it about/);
-  const { c } = talk([{ text: '[ADVICE tsunami]' }, { text: '[ADVICE tsunami]' }]);
-  assert.match(await collect(c.respond('is a tsunami coming?')), /^I cannot check tsunami warnings/);
+  const { c } = talk([{ text: '[ADVICE tsunami]' }]);
+  assert.match(await collect(c.respond('We had a big earthquake, is a tsunami coming?')), /^I cannot check tsunami warnings/);
   assert.equal(await collect(c.respond('I live by the beach')), GO_HIGH);
 });
 
 test('what the model got wrong after an earthquake is said by the code', async () => {
   const after = talk([]).c;
   await collect(after.respond('the ground is shaking'));
+  assert.equal(answerNow('it has not stopped', after), null);
   assert.equal(await collect(after.respond('It stopped.')), SPOKEN_ADVICE.earthquake_after);
 
   const { c } = talk([{ text: 'Which town is near you?' }]);
@@ -1063,11 +1066,29 @@ test('what the model got wrong after an earthquake is said by the code', async (
 });
 
 test('nobody is told that they may cross flood water, and a caller who cannot get through is not sent back', async () => {
-  for (const line of ['can I drive through the water, it is not deep', 'is it safe to cross the river', 'Could we walk across the flood']) {
+  for (const line of ['Di river come down an mi waan cross it fi go home', 'can I drive through the water, it is not deep', 'is it safe to cross the river', 'Could we walk across the flood']) {
     assert.match(await collect(talk([]).c.respond(line)), /^No\. Never walk or drive through flood water/, line);
   }
   const { c, client } = talk([{ text: 'Please hang up now and call 1 1 9, or 1 1 0.' }, { text: 'Which community are you in?' }]);
   await collect(c.respond('my mother is trapped under the wall'));
+  for (const line of ['mi cyaan get tru', 'it just ringing', 'no answer']) assert.ok(cannotGetThrough(line), line);
   await collect(c.respond("they aren't answering"));
   assert.match(client.requests[1].messages.at(-1).content, /cannot get through.*report_need/);
+});
+
+test('an all clear is heard, and only a real one', () => {
+  for (const line of ['the radio says the tsunami warning is lifted', 'they called it off', 'there is no tsunami', 'false alarm', 'the warning was cancelled']) assert.ok(allClear(line), line);
+  for (const line of ['is it over', 'it is not over', 'tell me when it is over']) assert.ok(!allClear(line), line);
+  assert.equal(answerNow('i reached high ground what now', { doubt: 'tsunami' }), null);
+});
+
+test('replies keep both emergency numbers, and drop advice the model made up', async () => {
+  assert.equal(await collect(talk([{ text: 'If you are in danger right now, call 1 1 9.' }]).c.respond('hi')), 'If you are in danger right now, call 1 1 9. For fire or ambulance, call 1 1 0.');
+  assert.equal(await collect(talk([{ text: 'I cannot say. If it shakes, drop, cover and hold on. Which parish?' }]).c.respond('hi')), 'I cannot say. Which parish?');
+  assert.match(await collect(talk([]).c.respond('Can a volcano erupt in Jamaica?')), /^I have no information about volcanoes/);
+  const { c, client } = talk([{ text: 'Sent.' }]);
+  await collect(c.respond('can I drive through the water'));
+  await collect(c.respond('thanks, what else'));
+  assert.match(JSON.stringify(client.requests[0].messages), /official_advice/);
+  assert.ok(alternates(c.history));
 });

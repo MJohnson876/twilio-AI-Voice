@@ -209,7 +209,7 @@ const REFUSALS = [
 
 // The model has said that a request was on the board when it was not. Rules in the prompt did not stop it.
 const CLAIM = /\b(on|to|onto) the (practice |coordinators' |coordinator )?(board|list)\b|\b(added|noted|logged|recorded|submitted|registered|saved|taken down|written down)\b|\bpassed (it|that|this|your)\b/i;
-const NOT_A_CLAIM = /\?|n't\b|\b(not|no|nothing|never|cannot|can|could|would|shall|if|once|until|before|when|say yes)\b/i;
+const NOT_A_CLAIM = /\?|n't\b|\b(not|no|nothing|never|cannot|can|could|would|shall|if|once|until|before|when|say yes|let's|let us|let me)\b/i;
 const claimsAdded = (sentence) => CLAIM.test(sentence) && !NOT_A_CLAIM.test(sentence);
 
 // The model has also hinted that help was coming, and given first aid of its own.
@@ -219,7 +219,9 @@ const FIRST_AID = /(?<!blood )\bpressure\b|\bpressing\b|\bpress (?!\d|one\b|two\
 const unsafe = (sentence) => FIRST_AID.test(sentence) || (HELP_COMING.test(sentence) && !NOBODY.test(sentence));
 
 // Nothing a caller needs to hear. The code reads the request back itself, straight after.
-const ABOUT_THE_SYSTEM = /\bphone system\b|\bread[- ](\w+ ){0,3}back\b|^\s*offer to\b/i;
+const ABOUT_THE_SYSTEM = /\bphone system\b|\bread[- ](\w+ ){0,3}back\b|^\s*offer to\b|\bunable to say more\b/i;
+// The model adds this to other advice. Ours is said by the code.
+const OWN_ADVICE = /\bdrop,? cover\b|\btake cover\b|\baway from (the )?windows\b/i;
 
 // Up to the end of a sentence, but not at the dot in "St. Elizabeth".
 const SENTENCE = /^[^]*?(?<!\b(?:St|Mt|Dr|Mr|Mrs|P|O|A))[.?!]["']?\s+/;
@@ -269,6 +271,7 @@ export class Conversation {
     this.doubt = null; // an earthquake or tsunami the caller brought up, which makes a shelter doubtful
     this.cautioned = false; // and they have heard so
     this.tsunami = false; // they were told to go to high ground
+    this.saidHighGround = false; // in this reply
     this.toldTsunami = false; // they have heard that we cannot check tsunami warnings
     this.now = null; // the danger they were in when they last spoke
     this.topic = null; // the advice looked up in this turn
@@ -472,12 +475,14 @@ export class Conversation {
   #sayAdvice(topic) {
     if (!topic) return WHICH_DANGER;
     this.toText = { topic };
+    if (topic === 'tsunami' && this.saidHighGround) return ''; // it would be the same again
     if (topic === 'tsunami' && this.toldTsunami) return GO_HIGH; // they know that we cannot check warnings
     if (topic === 'tsunami') this.toldTsunami = true;
     return topic === 'water' && this.otherBleach ? WEAK_OR_STRONG_BLEACH : SPOKEN_ADVICE[topic];
   }
 
   #sayMarker(marker) {
+    if (marker === HIGH_GROUND) this.saidHighGround = true;
     if (marker === ADVICE) return this.#sayAdvice(this.topic ?? topicIn(this.#heardWords()));
     const topic = marker.match(/^\[ADVICE (\w+)\]$/)?.[1];
     if (TOPICS.includes(topic)) return this.#sayAdvice(topic);
@@ -521,7 +526,7 @@ export class Conversation {
           this.giveNumbers = true;
           continue;
         }
-        if (ABOUT_THE_SYSTEM.test(sentence)) continue;
+        if (ABOUT_THE_SYSTEM.test(sentence) || OWN_ADVICE.test(sentence)) continue;
         kept.push(sentence);
         ready += sentence.replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayMarker(marker)).replace(/\s+/g, ' ');
       }
@@ -567,6 +572,7 @@ export class Conversation {
     const turn = [{ role: 'user', content: userText }];
     this.heard = userText;
     this.topic = null;
+    this.saidHighGround = false;
     const words = this.#heardWords();
     const notes = [];
     if (this.tsunami && allClear(words)) {
@@ -588,8 +594,18 @@ export class Conversation {
       }
       if (urgent.now === 'earthquake_now') this.doubt ??= 'earthquake';
       this.readBack = this.justOffered = this.offeredText = false;
-      this.toText = { topic: urgent.topic };
-      this.history.push(...turn, { role: 'assistant', content: urgent.say });
+      if (urgent.topic === 'tsunami') this.toldTsunami = true;
+      this.toText = urgent.topic ? { topic: urgent.topic } : null;
+      this.history.push(...turn);
+      if (urgent.topic) {
+        // Recorded as advice looked up, because the model took back what it seemed to have made up.
+        const id = `said_${this.history.length}`;
+        this.history.push(
+          { role: 'assistant', content: [{ type: 'tool_use', id, name: 'get_advice', input: { topic: urgent.topic } }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: JSON.stringify({ official_advice: urgent.say }) }] },
+        );
+      }
+      this.history.push({ role: 'assistant', content: urgent.say });
       yield urgent.say;
       return;
     }
@@ -679,7 +695,7 @@ export class Conversation {
           ending = this.#ending(partial, declined);
           const again = this.hurt && HANG_UP.test(partial) && !/\b(nobody|no one)\b/i.test(partial); // they may be waiting for us to send someone
           if (HANG_UP.test(partial)) this.hurt = true;
-          const numbers = again ? NOBODY_SENT : (this.hurt || this.giveNumbers) && !/1 1 9/.test(partial + ending) ? REAL_HELP : '';
+          const numbers = again ? NOBODY_SENT : (this.hurt || this.giveNumbers) && !/1 1 9/.test(partial + ending) ? REAL_HELP : /1 1 9/.test(partial + ending) && !/1 1 0/.test(partial + ending) ? 'For fire or ambulance, call 1 1 0.' : '';
           this.giveNumbers = false;
           const record = ending === LEFT_OFF ? WAS_LEFT_OFF : readsBack && this.need && ending ? NEED : ending;
           ending = `${numbers} ${ending}`.trim();
