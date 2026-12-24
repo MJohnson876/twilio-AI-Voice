@@ -63,6 +63,7 @@ const FLEEING_THE_SEA = /\brunning (away )?(from|off|leave|lef) (the |di )?(beac
 const WIND = /\b(wind|breeze|storm|hurricane)\b/;
 const HAPPENING = /\b(right now|happening|gwaan|going on|having an earthquake)\b/;
 const BUILDING_ON_FIRE = /\bfire (ketch|catch|caught) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building)\b|\b(house|home|kitchen|stove|roof|room|shop|school|church|building) (just )?(ketch|catch|caught) (a )?fire\b|\b(house|home|kitchen|stove|roof|room|shop|school|church|building)\b( \w+){0,2} (on fire|a burn|burning)\b|\bfire (in|at|inside) (\w+ ){0,2}(house|home|kitchen|stove|roof|room|shop|school|church|building|yard)\b/;
+const SMOKE_INSIDE = /\bsmoke (is |a |just |still )*(coming |come |pouring |filling )?(from |out of |in |inside |inna |up )+(\w+ ){0,2}(house|home|kitchen|stove|roof|room|building)\b|\b(house|home|kitchen|room|building) (is |a )?(full of|filling with|filled with) smoke\b/;
 // "The sea water a pull back", but not "I am near the sea and need to move out".
 const SEA_PULLED_BACK = new RegExp(
   String.raw`\b(sea|ocean|tide|water (at|on|by|from) the (beach|shore|harbour))`
@@ -106,7 +107,7 @@ function dangerNow(words) {
   if (TSUNAMI_HERE.test(words) && !NO_WARNING.test(words) && !ASKS.test(words) && !/\b(about|advice|drill|question|warning|alert)\b/.test(words)) return 'tsunami';
   if ((GROUND_SHAKING.test(words) && !WIND.test(words) && !ASKS.test(words)) || (QUAKE.test(words) && (SHAKING.test(words) || HAPPENING.test(words)) && !ASKS.test(words))) return 'earthquake_now';
   if (((LANDSLIDE.test(words) && /\b(coming|starting|happening|sliding|a slide)\b/.test(words)) || LAND_MOVING.test(words) || (RUMBLING_HILL.test(words) && !/\b(thunder|stomach|belly)\b/.test(words))) && !ASKS.test(words)) return 'landslide';
-  if (BUILDING_ON_FIRE.test(words) && !ASKS.test(words) && !/\b(learn|safety|prevent)\b/.test(words) && !NOT_JUST_A_FIRE.test(words)) return 'fire';
+  if ((BUILDING_ON_FIRE.test(words) || SMOKE_INSIDE.test(words)) && !ASKS.test(words) && !/\b(learn|safety|prevent)\b/.test(words) && !NOT_JUST_A_FIRE.test(words)) return 'fire';
   return null;
 }
 

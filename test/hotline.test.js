@@ -1322,6 +1322,11 @@ test('a caller who cannot get through hears the direct lines again', async () =>
   assert.equal(await collect(c.respond('Nobody is answering')), `${LINES_FOR_MAY_PEN} How many people need help?`);
 });
 
+test('smoke in the house is answered at once as a fire', () => {
+  for (const words of ['there is smoke coming from the kitchen what must i do', 'the house is full of smoke', 'smoke a come from di roof']) assert.equal(answerNow(words, {})?.now, 'fire', words);
+  for (const words of ['how do i keep smoke out of the house', 'can i smoke in the shelter', 'the smoke was in the kitchen yesterday']) assert.notEqual(answerNow(words, {})?.now, 'fire', words);
+});
+
 test('a busy emergency number counts as not getting through', () => {
   for (const words of ['i tried and it is busy', "it's busy", 'it still busy', 'dem busy']) assert.ok(cannotGetThrough(words), words);
   for (const words of ['the hospital is busy', 'i am busy', 'the road it is busy']) assert.ok(!cannotGetThrough(words), words);
