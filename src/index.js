@@ -10,6 +10,7 @@ requireEnv('ANTHROPIC_API_KEY', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWIL
 const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, PUBLIC_HOST, PORT = 3000 } = process.env;
 const sms = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
 
+const incidents = demoEvent ? simulatedIncidents : null;
 const stormStatus = createStormWatch({ url: stormFeed });
 
 createHotline({
@@ -19,6 +20,7 @@ createHotline({
   authToken: TWILIO_AUTH_TOKEN,
   stormStatus,
   shelterStatus: createShelterStatus({ stormStatus, demoEvent }),
-  travel: createTravel({ incidents: demoEvent ? simulatedIncidents : null }),
+  travel: createTravel({ incidents }),
+  incidents,
   send: ({ to, body }) => sms.messages.create({ to, from: TWILIO_FROM_NUMBER, body }),
 }).listen(PORT, () => console.log(`Hotline listening on port ${PORT}`));

@@ -193,4 +193,10 @@ export function createTravel({ incidents = null } = {}) {
   };
 }
 
+/** Every road problem we know of, for a caller who asks about a road rather than a shelter. */
+export function roadNews(incidents) {
+  if (!incidents) return { road_news: 'cannot_check' };
+  return { road_news: 'simulated', problems: incidents.map((i) => ({ ...say(i), parish: i.parish })) };
+}
+
 export const simulatedIncidents = demoRoads.incidents;

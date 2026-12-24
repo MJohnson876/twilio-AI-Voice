@@ -417,3 +417,21 @@ test('the text repeats the drive and the closed road from the call', async () =>
   await collect(c.respond('Waterford, and text it to me'));
   assert.match(texts[0], /About 10 min drive from Waterford, 1.5 miles, without traffic\nDEMO closed: Southern Parade \(flooding\)/);
 });
+
+test('a shelter can be looked up by name from another community', () => {
+  const options = { shelterName: 'Portsmouth Primary', statusOf: (s) => simulatedStatus(s), travel: demoTravel };
+  const { shelters } = findShelters('St. Catherine', 'Bog Walk', options);
+  assert.deepEqual(shelters.map((s) => s.id), ['st-catherine-81']);
+  assert.ok(shelters[0].travel.closed_on_the_usual_way.some((i) => i.road === 'Bog Walk Gorge'));
+  assert.equal(findShelters('St. Catherine', undefined, options).shelters.length, 1);
+  const none = findShelters('St. Catherine', 'Bog Walk', { ...options, shelterName: 'Hogwarts School' });
+  assert.equal(none.next_step, 'no_shelter_with_that_name_in_this_parish');
+});
+
+test('road questions get the reports we have, or a plain "cannot check"', async () => {
+  const { c } = talk([]);
+  assert.deepEqual(await c.runTool({ name: 'get_road_news', input: {} }), { road_news: 'cannot_check' });
+  c.incidents = simulatedIncidents;
+  const { problems } = await c.runTool({ name: 'get_road_news', input: {} });
+  assert.ok(problems.some((p) => p.road === 'Bog Walk Gorge' && p.effect === 'closed' && PARISHES.includes(p.parish)));
+});

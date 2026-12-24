@@ -10,7 +10,7 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 1. Someone calls the Twilio number, and Twilio asks this server for instructions at `/voice`.
 2. The server connects the call to **Twilio Conversation Relay**, Twilio's AI voice service. It turns the caller's speech into text and speaks the replies in an AI voice.
-3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using four tools: `find_shelters`, `get_storm_status`, `get_advice` and `text_details`.
+3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using five tools: `find_shelters`, `get_road_news`, `get_storm_status`, `get_advice` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
 6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
@@ -66,7 +66,7 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 
 `src/travel.js` works out the quickest way on OpenStreetMap roads kept in `data/map.json`, so there is no maps account, no fee and no outside service to fail during a storm.
 
-- 588 of the 795 shelters could be placed on the map: 122 at a matching building and 466 at the middle of their community. For the other 207 the agent says it cannot estimate the drive. Where both could be compared (about 90 shelters), the middle of the community was typically within half a mile of the building, and at worst several miles.
+- 588 of the 795 shelters could be placed on the map: 122 at a matching building and 466 at the middle of their community. For the other 207 the agent says it cannot estimate the drive. Where both could be compared (about 100 shelters), the middle of the community was typically within half a mile of the building, and at worst several miles.
 - Speeds are averages for each kind of road, set below the limits. They have not been checked against real trips.
 - Road closures are simulated, from `data/demo_roads.json`. HERE and TomTom do not list Jamaica in their traffic coverage, and we found no public feed of closures there. To use a real source, pass its incidents to `createTravel` in the same form.
 - With `DEMO_EVENT=false` there are no simulated closures.

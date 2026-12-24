@@ -1,4 +1,5 @@
 import { advice, findShelters, PARISHES } from './data.js';
+import { roadNews } from './travel.js';
 
 export const GREETING =
   'Hurricane hotline demonstration. This is not an official line, and shelter status is simulated. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
@@ -26,7 +27,7 @@ How to speak:
 - At most three short sentences and about 50 words, counting any question. Then stop. Plain, calm, warm words.
 - No lists, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
 - Callers may speak Jamaican Patois. Understand it, but always answer in standard English, because the voice cannot speak Patois properly. For example, if the caller says "Mi deh a Portmore an mi need somewhere fi go", begin "I can help you find a shelter in Portmore.", not "Mi can help".
-- Give at most two shelters or three tips at a time, then offer more. Do not repeat a shelter's status after sending the text, which has it too.
+- Give one open shelter first, then others if asked. Mention a full one only in a few words. Give at most three tips at a time. Do not repeat a shelter's status after sending the text, which has it too.
 - If you asked which of two things is right and the caller did not say, do not assume. Ask again.
 
 Safety rules, which come before everything else:
@@ -43,13 +44,15 @@ Safety rules, which come before everything else:
 - When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, read coordinator_phone_to_say exactly as written.
 - With each shelter you recommend, say how long the drive is, from its travel:
   - drive_minutes: "about 10 minutes' drive from Waterford". It is an estimate without traffic. Give miles or walk_minutes only if asked, or if they have no car.
-  - in_the_same_community: say it is in the same community, with no time.
-  - closed_on_the_usual_way: always name the closed road and the cause, and say the time is for another way, along the first road in mostly_along if there is one.
+  - in_the_same_community: say it is in that community, with no time. The caller may still need to travel.
+  - closed_on_the_usual_way: always name the closed road and the cause, and say the time is for another way round. Name the roads in mostly_along only if asked. They are roads on the way, never where a shelter is.
   - delays_on_the_way: name the road and the cause, and say the time allows for it.
   - no_open_road: say you know of no open road to it, and recommend another shelter.
   - known false: say you cannot estimate the drive to that one.
   - road_news cannot_check: if asked about roads, say you cannot check for closures, and to listen to the radio.
-- Never say that a road or route is safe, clear or open. When you first give a travel time, end with "Check the radio before you leave, and never drive through flood water." You cannot give turn by turn directions.
+- Never say that a road or route is safe, clear or open. The first time in a call that you give a travel time, add "Check the radio before you leave, and avoid flood water." Do not say it again in that call. You cannot give turn by turn directions.
+- If the caller names a shelter, school or church, look it up with shelter_name, and with where they are as the community. Never say that a place is not on the list unless you searched for its name.
+- If the caller asks whether a road is open, call get_road_news. If the road is listed, say what is wrong. If it is not, say you have no report about it, which does not mean that it is open.
 - If starting_point says spelling_differs, check the name with the caller. If it is not_on_our_map, ask for a nearby community or landmark, once.
 - Some shelters are not on our map, so never call a shelter the nearest or closest.
 - Say shelter names as they are written. Do not expand or change them.
@@ -80,10 +83,16 @@ export const TOOLS = [
         parish: { type: 'string', enum: PARISHES },
         community: { type: 'string' },
         starting_point: { type: 'string', description: 'Only if the caller says they are at a landmark or in a different community in the same parish, such as a school, hospital or church. Its name alone.' },
+        shelter_name: { type: 'string', description: 'Only if the caller asks about one shelter, school or church by name. Give the community they are in too, if you know it.' },
         any_match: { type: 'boolean', description: 'True only when the caller cannot name a neighbourhood. Send the same community again with it.' },
       },
       required: ['parish'],
     },
+  },
+  {
+    name: 'get_road_news',
+    description: 'Every road we know to be closed or slow, in all parishes. Use it when the caller asks about a road.',
+    input_schema: { type: 'object', properties: {} },
   },
   {
     name: 'get_storm_status',
@@ -112,8 +121,8 @@ export const TOOLS = [
 const MAX_ROUNDS = 4;
 
 export class Conversation {
-  constructor({ client, model, sendText, stormStatus, shelterStatus, travel }) {
-    Object.assign(this, { client, model, sendText, stormStatus, shelterStatus, travel });
+  constructor({ client, model, sendText, stormStatus, shelterStatus, travel, incidents = null }) {
+    Object.assign(this, { client, model, sendText, stormStatus, shelterStatus, travel, incidents });
     this.history = [];
   }
 
@@ -121,13 +130,14 @@ export class Conversation {
     if (name === 'find_shelters') {
       const { parish, any_match: anyMatch } = input;
       // The model tends to leave the community out when it widens a search, so reuse the last one.
-      const community = input.community || (anyMatch && this.lastSearch?.parish === parish ? this.lastSearch.community : undefined);
+      const community = input.community || ((anyMatch || input.shelter_name) && this.lastSearch?.parish === parish ? this.lastSearch.community : undefined);
       const startingPoint = input.starting_point || (this.lastSearch?.parish === parish ? this.lastSearch.startingPoint : undefined);
       if (community) this.lastSearch = { parish, community, startingPoint };
       return findShelters(parish, community, {
-        anyMatch: anyMatch === true, startingPoint, statusOf: await this.shelterStatus?.(), travel: this.travel,
+        anyMatch: anyMatch === true, startingPoint, shelterName: input.shelter_name, statusOf: await this.shelterStatus?.(), travel: this.travel,
       });
     }
+    if (name === 'get_road_news') return roadNews(this.incidents);
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') {
       const tips = advice[input.topic] ?? [];

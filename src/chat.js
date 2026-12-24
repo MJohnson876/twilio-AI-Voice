@@ -10,6 +10,7 @@ import { createTravel, simulatedIncidents } from './travel.js';
 
 requireEnv('ANTHROPIC_API_KEY');
 const send = async ({ body }) => console.log(`\n--- text message ---\n${body}\n--------------------`);
+const incidents = demoEvent ? simulatedIncidents : null;
 const stormStatus = createStormWatch({ url: stormFeed });
 const shelterStatus = createShelterStatus({ stormStatus, demoEvent });
 const conversation = new Conversation({
@@ -18,7 +19,8 @@ const conversation = new Conversation({
   sendText: createTexter({ to: '+18765550100', send, shelterStatus }),
   stormStatus,
   shelterStatus,
-  travel: createTravel({ incidents: demoEvent ? simulatedIncidents : null }),
+  travel: createTravel({ incidents }),
+  incidents,
 });
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });

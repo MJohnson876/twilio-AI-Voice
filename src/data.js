@@ -62,6 +62,20 @@ function search(shelters, community) {
     .map((m) => ({ ...m.s, ...(best === 2 && { spelling_differs: true }) }));
 }
 
+const TYPE_WORDS = /\b(the|school|primary|infant|junior|high|all[- ]age|academy|community|cent(re|er)|church|and)\b|&/gi;
+
+/** Shelters whose own name matches. "Portsmouth School" finds Portsmouth Primary School, to be checked with the caller. */
+function searchNames(shelters, spoken) {
+  const wanted = placeKey(spoken);
+  const core = placeKey(spoken.replace(TYPE_WORDS, ' '));
+  const exact = shelters.filter((s) => wanted.length >= 4 && placeKey(s.name).startsWith(wanted));
+  if (exact.length || core.length < 4) return exact;
+  return shelters.flatMap((s) => {
+    const own = placeKey(s.name.replace(TYPE_WORDS, ' '));
+    return own === core || nearSpelling(own, core) ? [{ ...s, spelling_differs: true }] : [];
+  });
+}
+
 // For when we have no travel times: both shelters serve one of the same communities.
 function sharesPlace(shelter, others) {
   const served = (s) => (s.serves ?? '').split(',').map(placeKey).filter(Boolean);
@@ -75,22 +89,29 @@ const usable = (s) => s.status === 'open' && !s.travel?.no_open_road;
 
 /**
  * Shelters for a community. Without a match we return none, unless travel can show which are a short drive away.
+ * With shelterName, it looks up that one shelter instead, and the community is only where the caller is.
  * travel comes from createTravel(...).lookup, and startingPoint is where the caller is, if not simply the community.
  */
-export function findShelters(parish, community, { anyMatch = false, startingPoint, statusOf, travel, data = shelterData } = {}) {
+export function findShelters(parish, community, { anyMatch = false, startingPoint, shelterName, statusOf, travel, data = shelterData } = {}) {
   const name = matchParish(parish);
   if (!name) return { error: 'unknown_parish', parishes: PARISHES };
   const inParish = data.shelters.filter((s) => s.parish === listedAs(name));
   const base = { parish: name, season: data.season, is_sample_data: data.sample, total_in_parish: inParish.length };
-  if (!community) return { ...base, shelters: [], next_step: 'ask_for_community' };
+  if (!community && !shelterName) return { ...base, shelters: [], next_step: 'ask_for_community' };
 
-  const from = travel?.(name, startingPoint || community);
+  const from = (startingPoint || community) && travel?.(name, startingPoint || community);
   if (from) base.starting_point = from.place ?? { not_on_our_map: startingPoint || community };
   const describe = (list) => list.map((s) => {
     // The written number is for texts. Here the agent only gets the one to say aloud.
     const { coordinator_phone: _, ...status } = statusOf?.(s) ?? {};
     return { ...s, ...status, ...(from && { travel: from.to(s) }) };
   });
+
+  if (shelterName) {
+    const named = searchNames(inParish, shelterName);
+    if (!named.length) return { ...base, shelters: [], next_step: 'no_shelter_with_that_name_in_this_parish' };
+    return { ...base, shelters: describe(named).slice(0, MAX_RESULTS), total_matches: named.length };
+  }
 
   const near = search(inParish, community);
   const located = Boolean(from?.place);

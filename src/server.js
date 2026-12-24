@@ -34,7 +34,7 @@ export function buildTwiml(host) {
   return response.toString();
 }
 
-export function createHotline({ client, model, host, authToken, send, stormStatus, shelterStatus, travel, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
+export function createHotline({ client, model, host, authToken, send, stormStatus, shelterStatus, travel, incidents, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
   const signed = (req, url, params) =>
     twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
 
@@ -68,12 +68,12 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, shelterStatus, travel, silence, slowReplyMs }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send, stormStatus, shelterStatus, travel, silence, slowReplyMs }) {
+function handleCall(ws, { client, model, send, stormStatus, shelterStatus, travel, incidents, silence, slowReplyMs }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
@@ -140,6 +140,7 @@ function handleCall(ws, { client, model, send, stormStatus, shelterStatus, trave
         stormStatus,
         shelterStatus,
         travel,
+        incidents,
       });
       stormStatus?.(); // fetch now, so the first storm question is not slow
       waitForCaller(GREETING.length);
