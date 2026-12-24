@@ -1,0 +1,10 @@
+{
+  "sample": true,
+  "source": "INVENTED SAMPLE DATA. Replace with the official ODPEM list, set sample to false and fill in verified_at before any public use.",
+  "verified_at": null,
+  "shelters": [
+    { "id": "sample-1", "name": "Sample Primary School", "community": "Sample Town", "parish": "St. Elizabeth", "address": "1 Example Road, Sample Town", "status": "unknown" },
+    { "id": "sample-2", "name": "Sample Community Centre", "community": "Example Bay", "parish": "St. Elizabeth", "address": "2 Example Road, Example Bay", "status": "unknown" },
+    { "id": "sample-3", "name": "Sample High School", "community": "Example Hill", "parish": "Kingston", "address": "3 Example Road, Example Hill", "status": "unknown" }
+  ]
+}

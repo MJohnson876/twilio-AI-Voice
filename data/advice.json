@@ -1,0 +1,38 @@
+{
+  "sources": [
+    "https://jis.gov.jm/information/tips/hurricane-tips/",
+    "https://www.odpem.org.jm/family-disaster-preparedness-tips/"
+  ],
+  "before": [
+    "Check the roof, shutters and latches, and repair what you can.",
+    "Board up doors and windows with plywood or lumber.",
+    "Trim trees that hang over the house. Leave any tree touching power lines to the power company.",
+    "Store 4 to 5 days of food that needs no cooking or refrigeration, in a waterproof container.",
+    "Store clean drinking water.",
+    "If your area floods, decide now which shelter, relative or friend you will go to.",
+    "Plan for pets, because emergency shelters do not take animals."
+  ],
+  "during": [
+    "Stay indoors and keep children inside.",
+    "Keep away from windows.",
+    "If the house starts to break apart, get under a sturdy table or into a strong closet.",
+    "Listen to the radio for official updates.",
+    "If you are away from home, stay where you are until the storm passes."
+  ],
+  "after": [
+    "Do not touch loose or hanging wires.",
+    "Boil drinking water until you are told the supply is safe.",
+    "Wear closed shoes and watch for broken glass.",
+    "Watch for fallen or leaning trees.",
+    "Get storm injuries treated at a clinic, hospital or first aid station."
+  ],
+  "kit": [
+    "Drinking water",
+    "4 to 5 days of food that needs no cooking",
+    "Flashlight and batteries",
+    "Battery radio",
+    "First aid supplies",
+    "Raincoat and boots",
+    "Plastic bags to keep things dry"
+  ]
+}
