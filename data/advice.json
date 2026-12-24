@@ -2,6 +2,14 @@
   "sources": [
     "https://jis.gov.jm/information/tips/hurricane-tips/",
     "https://www.odpem.org.jm/family-disaster-preparedness-tips/",
+    "https://www.odpem.gov.jm/wp-content/uploads/2019/08/Natural-Disaster-Booklet-wecompress.com_.pdf",
+    "https://www.odpem.gov.jm/earthquakes/",
+    "https://www.odpem.gov.jm/tsunamis/",
+    "https://www.odpem.gov.jm/floods/",
+    "https://www.odpem.gov.jm/landslides/",
+    "https://www.odpem.gov.jm/fires/",
+    "https://www.odpem.gov.jm/droughts/",
+    "https://jis.gov.jm/information/tips/landslide-safety-tips/",
     "https://www.moh.gov.jm/safety-tips-after-flood-rains/",
     "https://jis.gov.jm/householders-urged-to-purify-stored-water/",
     "https://jis.gov.jm/?p=359156",
@@ -9,7 +17,7 @@
     "https://www.wrha.gov.jm/wp-content/uploads/2026/01/Press-Release-Leptospirosis.pdf",
     "https://www.moh.gov.jm/wp-content/uploads/2024/07/MOHW-PSA-Leptospirosis-Precaution_4July-2024.pdf"
   ],
-  "before": [
+  "hurricane_before": [
     "Check the roof, shutters and latches, and repair what you can.",
     "Board up doors and windows with plywood or lumber.",
     "Trim trees that hang over the house. Leave any tree touching power lines to the power company.",
@@ -18,14 +26,14 @@
     "If your area floods, decide now which shelter, relative or friend you will go to.",
     "Plan for pets, because emergency shelters do not take animals."
   ],
-  "during": [
+  "hurricane_during": [
     "Stay indoors and keep children inside.",
     "Keep away from windows.",
     "If the house starts to break apart, get under a sturdy table or into a strong closet.",
     "Listen to the radio for official updates.",
     "If you are away from home, stay where you are until the storm passes."
   ],
-  "after": [
+  "hurricane_after": [
     "Do not touch loose or hanging wires.",
     "Boil drinking water until you are told the supply is safe.",
     "Wear closed shoes and watch for broken glass.",
@@ -57,5 +65,71 @@
     "Leptospirosis starts with fever and can feel like the flu. Get medical care if this happens after flooding.",
     "Painful muscle spasms can be tetanus. Get medical care right away.",
     "Ministry of Health and Wellness: 888-663-5683"
+  ],
+  "earthquake_before": [
+    "Fasten tall furniture, shelves and water heaters to the wall.",
+    "Keep heavy things on low shelves, and away from beds.",
+    "Agree where your family will meet afterwards.",
+    "Learn how to turn off the gas, water and electricity.",
+    "Keep a flashlight, radio, first aid kit and water ready.",
+    "If you live near the sea, plan how to reach high ground on foot."
+  ],
+  "earthquake_now": [
+    "Get under a strong table, protect your head and neck, and hold on until the shaking stops.",
+    "If there is no table, go to an inside wall, away from windows, and protect your head and neck with your arms.",
+    "If you are outside, stay outside, away from buildings and power lines.",
+    "If you are in a car, stop and stay inside it.",
+    "If you are near the sea, go to high ground as soon as the shaking stops."
+  ],
+  "earthquake_after": [
+    "Expect aftershocks.",
+    "Put on shoes, and check yourself and others for injuries.",
+    "Do not light matches or candles. Gas may be leaking.",
+    "If you smell gas or see more than small cracks, get out and stay out until a professional has checked the building.",
+    "If you are near the sea, go to high ground.",
+    "Listen to the radio, and keep the phone for emergencies."
+  ],
+  "tsunami": [
+    "A strong earthquake, or the sea pulling back or rising quickly, is a warning. Do not wait for another one.",
+    "Go to high ground, or as far inland as you can, on foot if you can.",
+    "Do not go to the beach to look.",
+    "Keep away from rivers that run to the sea.",
+    "The first wave may not be the biggest, and waves can come for hours. Stay there until officials say it is safe."
+  ],
+  "flood": [
+    "If a flash flood is possible, move to higher ground right away. Do not wait to be told.",
+    "Never drive where water covers the road, and never walk through flood water.",
+    "If you have to leave, turn off the electricity at the main switch, but only if you are dry and not standing in water.",
+    "If water rises suddenly around the house, go to an upper floor, or the roof if you must, and call 119.",
+    "Listen to the radio for instructions."
+  ],
+  "flood_after": [
+    "Go home only when officials say it is safe.",
+    "Check that the house is not in danger of falling before you go in.",
+    "Do not touch wires, or electrical things that got wet.",
+    "Open doors and windows to let air in.",
+    "Throw away food that flood water touched, and boil drinking water.",
+    "Wear water boots or shoes."
+  ],
+  "landslide": [
+    "Leave right away if you think the land may slide, and warn your neighbours.",
+    "Signs: new cracks in walls or the ground, doors that start to stick, leaning trees, poles or fences, new water coming from the ground, a rumbling sound.",
+    "Move out of its path, away from low areas and valleys.",
+    "In a bad storm, stay awake and listen for cracking or rumbling.",
+    "Do not go back until officials say it is safe."
+  ],
+  "fire": [
+    "Get everyone out, and stay out.",
+    "Call 110 for the fire brigade.",
+    "Keep low if there is smoke.",
+    "Do not open a door that feels hot. Use another way out.",
+    "If your clothes catch fire, stop, drop and roll."
+  ],
+  "drought": [
+    "Fix leaks.",
+    "Take short showers, and use a glass of water to brush your teeth.",
+    "Do not leave the pipe running while you wash dishes or vegetables.",
+    "Use a bucket, not a hose, if you must wash the car.",
+    "Use rinse water from dishes and laundry on plants."
   ]
 }

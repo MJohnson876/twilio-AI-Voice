@@ -4,11 +4,13 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import twilio from 'twilio';
 import WebSocket from 'ws';
-import { Conversation, FALLBACK } from '../src/agent.js';
+import { Conversation, FALLBACK, TOOLS } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData, soundAlike } from '../src/data.js';
 import { damageData, damageReport } from '../src/damage.js';
+import { dangerNow, SPOKEN_ADVICE } from '../src/hazards.js';
 import { HINTS, hintsFor, parishIn } from '../src/hearing.js';
 import { demoHelpPoints, helpPoints } from '../src/helppoints.js';
+import { createQuakeWatch } from '../src/quakes.js';
 import { agrees, createRequests, demoRequests, readNeed, TEAMS } from '../src/requests.js';
 import { createHotline } from '../src/server.js';
 import { createSite } from '../src/site.js';
@@ -232,13 +234,11 @@ test('a full call: question, lookup, text message, interruption', async () => {
 test('pressing a key works like speaking', async () => {
   const requests = [];
   const ws = await openCall();
-  script.push({ text: 'Which parish?' });
   ws.send(JSON.stringify({ type: 'setup', from: '+18765550100' }));
   ws.send(JSON.stringify({ type: 'dtmf', digit: '3' }));
   ws.on('message', (d) => requests.push(JSON.parse(d)));
   while (!requests.at(-1)?.last) await new Promise((r) => { ws.once('message', r); });
-  assert.equal(requests.map((m) => m.token).join(''), 'Which parish?');
-  assert.equal(script.length, 0);
+  assert.match(requests.map((m) => m.token).join(''), /^What is it about\?.*earthquakes, tsunamis/);
   ws.close();
 });
 
@@ -965,4 +965,73 @@ test('asked about a waiting request in an emergency, we say it is not on the boa
   await collect(c.respond('We need water'));
   assert.equal(await collect(c.respond('my baby is sick')), hangUp);
   assert.match(await collect(c.respond('did you add it?')), /Your request is not on the practice board yet\.$/);
+});
+
+test('a danger that cannot wait is answered at once, without the model', async () => {
+  const said = {
+    earthquake_now: ['The ground is shaking!', 'di ground a shake', 'everything on the floor is shaking', 'We are having an earthquake', 'Earthquake right now', 'earthquake, the house is shaking'],
+    tsunami: ['the sea is pulling back', 'The sea is going out very far', 'di sea a pull back', 'sea just went way out', 'the water at the beach is receding', 'There is a tsunami coming', 'they said tsunami warning'],
+  };
+  for (const [danger, lines] of Object.entries(said)) {
+    for (const line of lines) assert.equal(await collect(talk([]).c.respond(line)), SPOKEN_ADVICE[danger], line);
+  }
+  const model = [
+    'What do I do if the ground is shaking', 'the ground was shaking a while ago', 'we just had an earthquake', 'is a tsunami coming', 'is there a tsunami warning',
+    'the wind is so strong the house is shaking', 'the flood water is receding', 'the water is going out of the yard', 'the ground is shaking and my son is trapped',
+    'mi waan go out a di road', 'how do I prepare for an earthquake', 'what should I do when the sea pulls back', 'I am near the sea and need to move out', 'my boat was at sea and I pulled it out',
+  ];
+  for (const line of model) assert.equal(dangerNow(line.toLowerCase()), null, line);
+});
+
+test('nobody is sent to a shelter while a tsunami is possible', async () => {
+  const find = { tool: 'find_shelters', input: { parish: 'St. Catherine', community: 'Waterford' } };
+  const { c } = talk([find, { text: '[ADVICE]' }, find, { text: 'It is open. [DRIVE st-catherine-81]' }]);
+  await collect(c.respond('the sea is pulling back'));
+  assert.match(await collect(c.respond('where is a shelter in Waterford')), /^Please do not go to a shelter yet.*high ground/);
+  assert.match(await collect(c.respond('The radio says all clear, I need a shelter')), /^It is open\./);
+  assert.equal(c.tsunami, false);
+});
+
+test('a shelter after an earthquake comes with a caution, once, and in the text', async () => {
+  const search = { parish: 'St. Catherine', community: 'Waterford' };
+  const [near] = findShelters(search.parish, search.community, { travel: createTravel() }).shelters;
+  const client = fakeClient([{ tool: 'find_shelters', input: search }, { text: `Open. [DRIVE ${near.id}]` }, { text: `Again. [DRIVE ${near.id}]` }]);
+  const c = new Conversation({ client, model: 'test', travel: createTravel(), shelterStatus: async () => simulatedStatus });
+  assert.match(await collect(c.respond('we had an earthquake and I need a shelter in Waterford')), /cannot tell whether a shelter building was checked/);
+  assert.doesNotMatch(await collect(c.respond('how far again')), /was checked/);
+  assert.match(buildText({ topic: 'shelters', shelter_ids: [near.id], doubt: 'earthquake' }), /was checked after an earthquake/);
+  assert.doesNotMatch(buildText({ topic: 'shelters', shelter_ids: [near.id] }), /earthquake/);
+});
+
+test('earthquake news is real, measured from the parish, and never says there is no tsunami', async () => {
+  const now = () => Date.parse('2026-12-24T17:00:00Z');
+  const quake = (mag, time, lat, lon, type = 'earthquake') => ({ properties: { mag, time: Date.parse(time), type }, geometry: { coordinates: [lon, lat, 10] } });
+  const features = [quake(5.6, '2026-12-23T03:05:00Z', 18.18, -76.6), quake(3.2, '2026-12-24T12:05:00Z', 19, -76.45), quake(6, '2026-12-24T13:00:00Z', 18, -77, 'quarry blast')];
+  const watch = createQuakeWatch({ now, fetch: feed({ features }) });
+  const { say, strong_and_close: strong } = await watch('Portland');
+  assert.match(say, /latest .* was magnitude 3\.2, about 55 miles from Portland, at 7:05 AM today\. The strongest .* magnitude 5\.6, about 10 miles from Portland, at 10:05 PM on December 22\./);
+  assert.match(say, /cannot check tsunami warnings/);
+  assert.equal(strong, true);
+  assert.equal(forVoice('at 7:05 AM, 10:00 PM and 4:30 PM'), 'at seven oh five AM, ten PM and four thirty PM');
+  assert.match((await createQuakeWatch({ now, fetch: feed({ features: [] }) })()).say, /lists no earthquake.*cannot check tsunami/);
+  const down = createQuakeWatch({ now, fetch: async () => { throw new Error('offline'); } });
+  assert.match((await down()).say, /^I cannot check earthquake news right now\. I cannot check tsunami/);
+
+  const c = new Conversation({ client: fakeClient([{ tool: 'get_earthquake_news', input: {} }, { text: '[QUAKE NEWS]' }]), model: 'test', quakeNews: watch });
+  assert.match(await collect(c.respond('did we have an earthquake?')), /^This is live news/);
+
+  const status = async (quakeNews) => (await createShelterStatus({ stormStatus: async () => ({ storms: [] }), quakeNews })())(shelterData.shelters[0]).status;
+  assert.equal(await status(watch), 'unknown');
+  assert.equal(await status(down), 'unknown');
+  assert.equal(await status(createQuakeWatch({ now, fetch: feed({ features: [] }) })), 'standby');
+});
+
+test('every kind of advice can be given and texted', async () => {
+  const topics = TOOLS.find((t) => t.name === 'get_advice').input_schema.properties.topic.enum;
+  for (const topic of topics) {
+    assert.match(buildText({ topic }), /^[A-Z].*:\n- /, topic);
+    const result = await talk([]).c.runTool({ name: 'get_advice', input: { topic } });
+    assert.ok(result.say === '[ADVICE]' || result.say_now.length, topic);
+  }
+  for (const spoken of Object.keys(SPOKEN_ADVICE)) assert.ok(topics.includes(spoken), spoken);
 });

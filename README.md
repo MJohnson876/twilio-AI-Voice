@@ -1,6 +1,6 @@
-# Jamaica Hurricane Hotline
+# Jamaica Disaster Hotline
 
-A phone line anyone in Jamaica can call to ask about emergency shelters, storms near the island and how to prepare for a hurricane, and to say what they need, even with no internet. Needs appear on a live board for coordinators. Callers speak naturally, an AI agent answers in real time, and it can text them the details.
+A phone line anyone in Jamaica can call to ask about emergency shelters, storms and earthquakes near the island and how to stay safe in any natural disaster, and to say what they need, even with no internet. Needs appear on a live board for coordinators. Callers speak naturally, an AI agent answers in real time, and it can text them the details.
 
 Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
@@ -10,13 +10,13 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 1. Someone calls the Twilio number, and Twilio asks this server for instructions at `/voice`.
 2. The server connects the call to **Twilio Conversation Relay**, Twilio's AI voice service. It turns the caller's speech into text and speaks the replies in an AI voice.
-3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using nine tools: `find_shelters`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_advice`, `get_help_points`, `report_need`, `check_request` and `text_details`.
+3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using ten tools: `find_shelters`, `get_road_news`, `get_damage_report`, `get_storm_status`, `get_earthquake_news`, `get_advice`, `get_help_points`, `report_need`, `check_request` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
 6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
 7. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
 8. Speech recognition starts with Jamaica's parishes and main towns, and once the caller's parish is known it listens for that parish's communities too. A place that only sounds like one we know is checked with the caller.
-9. Callers on a noisy line can press 1 for shelters, 2 for storm news, 3 to get ready or 4 to report a need.
+9. Callers on a noisy line can press 1 for shelters, 2 for storm and earthquake news, 3 for safety advice or 4 to report a need.
 10. If the line goes quiet, the hotline asks once whether the caller is there, repeating any question that is still open, then says goodbye and hangs up.
 11. Coordinators and first responders can ask which areas are worst hit, or how badly one place was damaged, and get a link to the [damage map](#the-damage-map) by text.
 12. If the caller agrees, Twilio texts the details to the number they called from.
@@ -35,6 +35,15 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 - Calls end after ten minutes, because the number is public.
 - Requests that are not signed by Twilio are refused.
 - At most three texts per call, only to the caller's own number, and only after their own words ask for one or accept the offer.
+
+## Beyond hurricanes
+
+The hotline covers hurricanes, floods, earthquakes, tsunamis, landslides, fires and droughts. Advice that is right for one can be wrong for another, so each has its own, condensed from ODPEM's [disaster booklet](https://www.odpem.gov.jm/wp-content/uploads/2019/08/Natural-Disaster-Booklet-wecompress.com_.pdf) and website.
+
+- If a caller says that the ground is shaking or the sea is pulling back, the server gives the advice at once, without waiting for the AI. This and the rest of the urgent advice is said word for word.
+- `get_earthquake_news` reads the [US Geological Survey](https://earthquake.usgs.gov/fdsnws/event/1/) feed for the last three days. It is always live, never part of the drill.
+- **There is no feed of tsunami, flood or landslide warnings.** The agent says that it cannot check them, and sends callers to the radio, ODPEM or the Meteorological Service. Every earthquake answer tells people near the sea to go to high ground if they felt strong shaking.
+- ODPEM's shelter list is for the hurricane season and does not say how high a shelter is. So while a tsunami is possible the agent sends nobody to a shelter, and after an earthquake it says that it cannot tell whether the building was checked.
 
 ## Reporting a need, and the coordinator board
 
@@ -108,7 +117,7 @@ The server can run on any host that keeps it awake and supports WebSockets. The 
 
 There may be no storm when you want to show the hotline working, and shelters open for an event, not all year. So with `DEMO_EVENT=true` (the default) the hotline runs a drill: it replays [Hurricane Melissa on October 27, 2025](https://www.nhc.noaa.gov/archive/activeJson/2025/CurrentStorms_2025-10-27-2356.json), with shelters open and filling up. It still checks the live feed and tells callers whether there is a real storm.
 
-With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby until a storm comes within 300 miles, and callers are given the coordinator instead. To replay another storm, set `STORM_FEED_URL` to a file from the [NHC archive](https://www.nhc.noaa.gov/archive/activeJson/).
+With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby until a storm comes within 300 miles. After an earthquake of magnitude 5.5 or more within 100 miles, the agent says it cannot tell which are open. In both cases callers are given the coordinator instead. To replay another storm, set `STORM_FEED_URL` to a file from the [NHC archive](https://www.nhc.noaa.gov/archive/activeJson/).
 
 ## Travel times and road closures
 
@@ -133,7 +142,8 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 - Replace the simulated road closures with news from the National Works Agency and the police, and have ODPEM supply each shelter's exact position.
 - Agree with ODPEM on use of its shelter list and who keeps it current. `scripts/import_shelters.py` loads each new season's spreadsheet.
 - The import has 795 shelters, 29 of them listed as alternatives. The spreadsheet's own total is 764, and its parish totals disagree with each other for Portland and St. Elizabeth.
-- Have ODPEM and the Ministry of Health and Wellness review the advice in `data/advice.json` and `src/agent.js`, which is condensed from the sources listed there, including the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.
+- Have ODPEM and the Ministry of Health and Wellness review the advice in `data/advice.json` and `src/hazards.js`, which is condensed from the sources listed there, including the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.
+- Connect tsunami warnings, which the Pacific Tsunami Warning Center sends to national agencies, and the Meteorological Service's flood warnings. Use the Earthquake Unit at UWI, which records more local earthquakes than the US feed.
 - Test with callers who speak Jamaican Patois.
 
 ## License

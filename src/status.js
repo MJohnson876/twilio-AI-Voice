@@ -35,13 +35,14 @@ export function simulatedStatus(shelter, event = 'active') {
   return { ...contact, status, capacity, people, spaces_left: status === 'open' ? capacity - people : 0 };
 }
 
-/** Resolves to a lookup for one shelter. Shelters are active when a storm is near, or always with demoEvent. */
-export function createShelterStatus({ stormStatus, demoEvent = false }) {
+/** Resolves to a lookup for one shelter. Shelters are active when a storm is near, or always with demoEvent.
+ *  After a strong earthquake nearby we cannot tell, so the caller gets the coordinator. */
+export function createShelterStatus({ stormStatus, quakeNews, demoEvent = false }) {
   return async () => {
     if (demoEvent) return (shelter) => simulatedStatus(shelter);
-    const { storms } = await stormStatus();
+    const [{ storms }, quake] = await Promise.all([stormStatus(), quakeNews?.()]);
     const near = storms?.some((s) => s.distance_miles <= NEARBY_STORM_MILES);
-    const event = !storms ? 'unknown' : near ? 'active' : 'standby';
+    const event = near ? 'active' : !storms || quake?.error || quake?.strong_and_close ? 'unknown' : 'standby';
     return (shelter) => simulatedStatus(shelter, event);
   };
 }

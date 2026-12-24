@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Conversation } from './agent.js';
 import { demoEvent, model, stormFeed } from './env.js';
 import { demoHelpPoints } from './helppoints.js';
+import { createQuakeWatch } from './quakes.js';
 import { createRequests, demoRequests } from './requests.js';
 import { createTexter } from './sms.js';
 import { createShelterStatus } from './status.js';
@@ -12,13 +13,15 @@ import { createTravel, simulatedIncidents } from './travel.js';
 export const requests = createRequests({ demo: demoEvent ? demoRequests : [] });
 
 const stormStatus = createStormWatch({ url: stormFeed });
+const quakeNews = createQuakeWatch();
 const incidents = demoEvent ? simulatedIncidents : null;
 
 export const services = {
   client: process.env.ANTHROPIC_API_KEY ? new Anthropic() : null,
   model,
   stormStatus,
-  shelterStatus: createShelterStatus({ stormStatus, demoEvent }),
+  quakeNews,
+  shelterStatus: createShelterStatus({ stormStatus, quakeNews, demoEvent }),
   travel: createTravel({ incidents }),
   incidents,
   points: demoEvent ? demoHelpPoints : null,

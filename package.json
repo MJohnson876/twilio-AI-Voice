@@ -1,7 +1,7 @@
 {
-  "name": "jamaica-hurricane-hotline",
+  "name": "jamaica-disaster-hotline",
   "version": "0.1.0",
-  "description": "A voice AI hurricane hotline for Jamaica, built on Twilio Conversation Relay",
+  "description": "A voice AI hotline for natural disasters in Jamaica, built on Twilio Conversation Relay",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=20.12" },

@@ -40,7 +40,7 @@ export function buildTwiml(host) {
   return response.toString();
 }
 
-export function createHotline({ client, model, host, authToken, send, stormStatus, shelterStatus, travel, incidents, points, requests, site, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
+export function createHotline({ client, model, host, authToken, send, stormStatus, quakeNews, shelterStatus, travel, incidents, points, requests, site, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
   // Without a token anyone could sign a request, so the phone line is off.
   const signed = (req, url, params) =>
     Boolean(authToken) && twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
@@ -78,12 +78,12 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, mapUrl: `https://${host}/damage/`, stormStatus, shelterStatus, travel, incidents, points, requests, silence, slowReplyMs }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, mapUrl: `https://${host}/damage/`, stormStatus, quakeNews, shelterStatus, travel, incidents, points, requests, silence, slowReplyMs }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatus, travel, incidents, points, requests, silence, slowReplyMs }) {
+function handleCall(ws, { client, model, send, mapUrl, stormStatus, quakeNews, shelterStatus, travel, incidents, points, requests, silence, slowReplyMs }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
@@ -160,6 +160,7 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
         model,
         sendText: createTexter({ to: msg.from, send, shelterStatus, mapUrl }),
         stormStatus,
+        quakeNews,
         shelterStatus,
         travel,
         incidents,
@@ -167,7 +168,8 @@ function handleCall(ws, { client, model, send, mapUrl, stormStatus, shelterStatu
         requests,
         phone: E164.test(msg.from ?? '') ? msg.from : null,
       });
-      stormStatus?.(); // fetch now, so the first storm question is not slow
+      stormStatus?.(); // fetch now, so the first question about news is not slow
+      quakeNews?.();
       conversation.warmUp();
       waitForCaller(GREETING.length, silence.afterGreetingMs);
     } else if (!conversation) {

@@ -1,4 +1,5 @@
 import { advice, shelterData } from './data.js';
+import { SHELTER_CAUTIONS } from './hazards.js';
 
 export const E164 = /^\+[1-9]\d{7,14}$/;
 const MAX_TEXTS_PER_CALL = 3;
@@ -9,15 +10,24 @@ const STATUS = {
   open: (s) => `OPEN, ${s.spaces_left} of ${s.capacity} spaces left`,
   full: () => 'FULL',
   closed: () => 'CLOSED',
-  standby: () => 'Opens only when a storm is near',
+  standby: () => 'Opens only in an emergency',
   unknown: () => 'We could not check if it is open. Call the coordinator.',
 };
 
 const TITLES = {
-  before: 'Hurricane advice (before):',
-  during: 'Hurricane advice (during):',
-  after: 'Hurricane advice (after):',
-  kit: 'Hurricane kit:',
+  hurricane_before: 'Before a hurricane:',
+  hurricane_during: 'During a hurricane:',
+  hurricane_after: 'After a hurricane:',
+  earthquake_before: 'Getting ready for an earthquake:',
+  earthquake_now: 'While the ground shakes:',
+  earthquake_after: 'After an earthquake:',
+  tsunami: 'If a tsunami is possible:',
+  flood: 'If it floods:',
+  flood_after: 'After a flood:',
+  landslide: 'If the land may slide:',
+  fire: 'If there is a fire:',
+  drought: 'Saving water in a drought:',
+  kit: 'Emergency kit:',
   water: 'Making water safe:',
   illness: 'Staying well after flooding:',
 };
@@ -39,7 +49,7 @@ function shelterLines(s, statusOf, travelTo) {
   return [place, STATUS[status.status](status), `Coordinator: ${status.coordinator_phone}`, ...travel];
 }
 
-export function buildText({ topic, shelter_ids: ids = [], report }, { data = shelterData, statusOf, travelTo, mapUrl } = {}) {
+export function buildText({ topic, shelter_ids: ids = [], report, doubt }, { data = shelterData, statusOf, travelTo, mapUrl } = {}) {
   const lines = [];
   if (topic === 'shelters') {
     const isOpen = (s) => statusOf?.(s).status === 'open';
@@ -49,6 +59,7 @@ export function buildText({ topic, shelter_ids: ids = [], report }, { data = she
     if (statusOf?.(found[0]).simulated) lines.push('DEMO: shelter status and coordinator numbers are not real.');
     lines.push(...found.flatMap((s) => shelterLines(s, statusOf, travelTo)));
     if (travelTo) lines.push('Check the radio before you leave. Never drive through flood water. Map: OpenStreetMap.');
+    if (doubt) lines.push(SHELTER_CAUTIONS[doubt]);
     lines.push(`Shelters from ODPEM's ${data.season} list.`);
   } else if (Object.hasOwn(TITLES, topic)) {
     lines.push(TITLES[topic]);

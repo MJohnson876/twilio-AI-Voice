@@ -7,7 +7,7 @@ const CACHE_MS = 5 * 60 * 1000; // the feed itself is cached for five minutes
 const TIMEOUT_MS = 4000; // a caller is waiting on the line
 
 // Approximate position of each parish's main town.
-const TOWNS = {
+export const TOWNS = {
   Kingston: [17.97, -76.79], 'St. Andrew': [18.01, -76.8], 'St. Thomas': [17.88, -76.41], Portland: [18.18, -76.45],
   'St. Mary': [18.37, -76.89], 'St. Ann': [18.44, -77.2], Trelawny: [18.49, -77.66], 'St. James': [18.47, -77.92],
   Hanover: [18.45, -78.17], Westmoreland: [18.22, -78.13], 'St. Elizabeth': [18.03, -77.85], Manchester: [18.04, -77.51],
@@ -20,7 +20,7 @@ const KINDS = {
 };
 const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 
-function miles([lat1, lon1], [lat2, lon2]) {
+export function miles([lat1, lon1], [lat2, lon2]) {
   const rad = (d) => (d * Math.PI) / 180;
   const a = Math.sin(rad(lat2 - lat1) / 2) ** 2
     + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;

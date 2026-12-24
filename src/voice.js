@@ -28,7 +28,11 @@ function number(text) {
   return /^(19|20)\d\d$/.test(text) ? year(Number(text)) : words(Number(whole));
 }
 
+// "7:05 PM" is read as "seven oh five PM".
+const clock = (_, hour, minute) => `${words(Number(hour))}${minute === '00' ? '' : ` ${minute < 10 ? 'oh ' : ''}${words(Number(minute))}`}`;
+
 export const forVoice = (text) => text
+  .replace(/\b(\d{1,2}):(\d\d)\b/g, clock)
   .replace(/\bSt\.? (?=[A-Z])/g, 'Saint ')
   .replace(/\bMt\.? (?=[A-Z])/g, 'Mount ')
   .replace(/\bJnr\b\.?/g, 'Junior')
