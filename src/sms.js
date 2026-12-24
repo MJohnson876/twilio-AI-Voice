@@ -13,21 +13,32 @@ const STATUS = {
   unknown: () => 'We could not check if it is open. Call the coordinator.',
 };
 
-function shelterLines(s, statusOf) {
-  const place = [s.name, s.location, s.location?.includes(s.parish) ? null : s.parish].filter(Boolean).join(', ');
-  if (!statusOf) return [place];
-  const status = statusOf(s);
-  return [place, STATUS[status.status](status), `Coordinator: ${status.coordinator_phone}`];
+function travelLines(travel) {
+  if (!travel?.drive_minutes) return [];
+  const closed = (travel.closed_on_the_usual_way ?? []).map((i) => `${i.road} (${i.cause})`);
+  return [
+    `About ${travel.drive_minutes} min drive from ${travel.from}, ${travel.miles} miles, without traffic`,
+    ...(closed.length ? [`${travel.road_news === 'simulated' ? 'DEMO closed' : 'Closed'}: ${closed.join(', ')}`] : []),
+  ];
 }
 
-export function buildText({ topic, shelter_ids: ids = [] }, { data = shelterData, statusOf } = {}) {
+function shelterLines(s, statusOf, travelTo) {
+  const place = [s.name, s.location, s.location?.includes(s.parish) ? null : s.parish].filter(Boolean).join(', ');
+  const travel = travelLines(travelTo?.(s));
+  if (!statusOf) return [place, ...travel];
+  const status = statusOf(s);
+  return [place, STATUS[status.status](status), `Coordinator: ${status.coordinator_phone}`, ...travel];
+}
+
+export function buildText({ topic, shelter_ids: ids = [] }, { data = shelterData, statusOf, travelTo } = {}) {
   const lines = [];
   if (topic === 'shelters') {
     const found = data.shelters.filter((s) => ids.includes(s.id)).slice(0, 3);
     if (!found.length) return null;
     if (data.sample) lines.push('TEST ONLY - not real shelters.');
     if (statusOf?.(found[0]).simulated) lines.push('DEMO: shelter status and coordinator numbers are not real.');
-    lines.push(...found.flatMap((s) => shelterLines(s, statusOf)));
+    lines.push(...found.flatMap((s) => shelterLines(s, statusOf, travelTo)));
+    if (travelTo) lines.push('Check the radio before you leave. Never drive through flood water. Map: OpenStreetMap.');
     lines.push(`Shelters from ODPEM's ${data.season} list.`);
   } else if (['before', 'during', 'after', 'kit'].includes(topic)) {
     lines.push(topic === 'kit' ? 'Hurricane kit:' : `Hurricane advice (${topic}):`);
@@ -39,10 +50,10 @@ export function buildText({ topic, shelter_ids: ids = [] }, { data = shelterData
 
 export function createTexter({ to, send, shelterStatus }) {
   let sent = 0;
-  return async (input) => {
+  return async (input, travelTo) => {
     if (!E164.test(to ?? '')) return { ok: false, reason: 'caller_number_hidden' };
     if (sent >= MAX_TEXTS_PER_CALL) return { ok: false, reason: 'limit_reached' };
-    const body = buildText(input, { statusOf: await shelterStatus?.() });
+    const body = buildText(input, { statusOf: await shelterStatus?.(), travelTo });
     if (!body) return { ok: false, reason: 'nothing_to_send' };
     sent += 1;
     try {

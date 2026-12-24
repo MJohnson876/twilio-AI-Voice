@@ -1,0 +1,10 @@
+{
+  "note": "SIMULATED. Made-up road news for the demo. road is what callers hear; map_names are the names on the map; near and within_metres say which part of the road is affected.",
+  "incidents": [
+    { "road": "Southern Parade", "map_names": ["Southern Parade"], "where": "in Portmore", "near": [17.984, -76.867], "within_metres": 350, "effect": "closed", "cause": "flooding" },
+    { "road": "Bog Walk Gorge", "map_names": ["Bog Walk Gorge", "Bogwalk Gorge Road", "Flat Bridge"], "where": "between Spanish Town and Bog Walk", "near": [18.06, -76.98], "within_metres": 9000, "effect": "closed", "cause": "flooding from the Rio Cobre" },
+    { "road": "Gordon Town Road", "map_names": ["Gordon Town Road"], "where": "above Papine", "near": [18.032, -76.724], "within_metres": 1500, "effect": "closed", "cause": "a landslide" },
+    { "road": "Junction Main Road", "map_names": ["Junction Main Road"], "where": "near Castleton", "near": [18.17, -76.82], "within_metres": 4000, "effect": "closed", "cause": "a landslide" },
+    { "road": "High Street", "map_names": ["High Street"], "where": "in Black River", "near": [18.027, -77.851], "within_metres": 2500, "effect": "slow", "times_slower": 3, "cause": "fallen trees" }
+  ]
+}

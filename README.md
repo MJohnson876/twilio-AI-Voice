@@ -4,7 +4,7 @@ A phone line anyone in Jamaica can call to ask about emergency shelters, storms 
 
 Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
-> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. Shelter names and locations are real, but **whether a shelter is open, how full it is and its coordinator's number are all simulated**. In danger, call 119 (police) or 110 (fire or ambulance).
+> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. Shelter names and locations are real, but **whether a shelter is open, how full it is, its coordinator's number and all road closures are simulated**. In danger, call 119 (police) or 110 (fire or ambulance).
 
 ## How it works
 
@@ -13,10 +13,11 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using four tools: `find_shelters`, `get_storm_status`, `get_advice` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
 5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
-6. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
-7. Callers on a noisy line can press 1 for shelters, 2 for storm news or 3 to get ready.
-8. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
-9. If the caller agrees, Twilio texts the details to the number they called from.
+6. It also estimates the drive to each shelter from the community or landmark the caller names, and routes around closed roads. If a road on the usual way is closed, the agent names it and gives the time for the other way.
+7. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
+8. Callers on a noisy line can press 1 for shelters, 2 for storm news or 3 to get ready.
+9. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
+10. If the caller agrees, Twilio texts the details to the number they called from.
 
 ## Safety choices
 
@@ -24,7 +25,9 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 - Shelter texts are built from the data file, not written by the AI, so an address cannot be misquoted.
 - Shelters come from ODPEM's [National Emergency Shelter Listing 2026-2027](https://www.odpem.gov.jm/shelters/). The list does not say which are open, so status comes from the simulated system, and the greeting, the agent and the texts all say so.
 - Simulated coordinator numbers use 555-0100 to 555-0199, which are reserved for fiction, so they cannot reach a real person.
-- If the caller's community is not on the list, no shelter is offered. The agent asks for the nearest town instead of naming one across the parish.
+- If the caller's community is not on the list, the agent only offers shelters within an estimated 30-minute drive. If it cannot place the community on the map, it asks for the nearest town.
+- Drive times are estimates without traffic. The agent never says that a route is safe, and tells callers to check the radio and never drive through flood water.
+- If there is no source of road news, the agent says it cannot check for closures.
 - Storm facts come only from the feed. The agent is told never to predict a storm's path, and if the feed is down it says it cannot check, not that there is no storm.
 - Any storm feed other than the live one is announced as a drill.
 - Calls end after ten minutes, because the number is public.
@@ -59,6 +62,17 @@ There may be no storm when you want to show the hotline working, and shelters op
 
 With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby until a storm comes within 300 miles, and callers are given the coordinator instead. To replay another storm, set `STORM_FEED_URL` to a file from the [NHC archive](https://www.nhc.noaa.gov/archive/activeJson/).
 
+## Travel times and road closures
+
+`src/travel.js` works out the quickest way on OpenStreetMap roads kept in `data/map.json`, so there is no maps account, no fee and no outside service to fail during a storm.
+
+- 588 of the 795 shelters could be placed on the map: 122 at a matching building and 466 at the middle of their community. For the other 207 the agent says it cannot estimate the drive. Where both could be compared (about 90 shelters), the middle of the community was typically within half a mile of the building, and at worst several miles.
+- Speeds are averages for each kind of road, set below the limits. They have not been checked against real trips.
+- Road closures are simulated, from `data/demo_roads.json`. HERE and TomTom do not list Jamaica in their traffic coverage, and we found no public feed of closures there. To use a real source, pass its incidents to `createTravel` in the same form.
+- With `DEMO_EVENT=false` there are no simulated closures.
+
+`scripts/import_map.py` rebuilds the map from the OpenStreetMap exports on the [Humanitarian Data Exchange](https://data.humdata.org/organization/hot).
+
 ## Tests
 
 `npm test` runs a full simulated call, including an interruption, with no accounts or network needed.
@@ -66,6 +80,7 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 ## Before real use
 
 - Replace the simulated shelter status and coordinator numbers with a live system run by ODPEM or the municipal corporations.
+- Replace the simulated road closures with news from the National Works Agency and the police, and have ODPEM supply each shelter's exact position.
 - Agree with ODPEM on use of its shelter list and who keeps it current. `scripts/import_shelters.py` loads each new season's spreadsheet.
 - The import has 795 shelters, 29 of them listed as alternatives. The spreadsheet's own total is 764, and its parish totals disagree with each other for Portland and St. Elizabeth.
 - Have ODPEM review the advice in `data/advice.json`, which is condensed from the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.
@@ -73,4 +88,4 @@ With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby unt
 
 ## License
 
-MIT
+MIT for the code. `data/map.json` is made from OpenStreetMap data, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

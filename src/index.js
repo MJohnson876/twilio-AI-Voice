@@ -4,6 +4,7 @@ import { demoEvent, model, requireEnv, stormFeed } from './env.js';
 import { createHotline } from './server.js';
 import { createShelterStatus } from './status.js';
 import { createStormWatch } from './storms.js';
+import { createTravel, simulatedIncidents } from './travel.js';
 
 requireEnv('ANTHROPIC_API_KEY', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER', 'PUBLIC_HOST');
 const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, PUBLIC_HOST, PORT = 3000 } = process.env;
@@ -18,5 +19,6 @@ createHotline({
   authToken: TWILIO_AUTH_TOKEN,
   stormStatus,
   shelterStatus: createShelterStatus({ stormStatus, demoEvent }),
+  travel: createTravel({ incidents: demoEvent ? simulatedIncidents : null }),
   send: ({ to, body }) => sms.messages.create({ to, from: TWILIO_FROM_NUMBER, body }),
 }).listen(PORT, () => console.log(`Hotline listening on port ${PORT}`));

@@ -6,6 +6,7 @@ import { demoEvent, model, requireEnv, stormFeed } from './env.js';
 import { createTexter } from './sms.js';
 import { createShelterStatus } from './status.js';
 import { createStormWatch } from './storms.js';
+import { createTravel, simulatedIncidents } from './travel.js';
 
 requireEnv('ANTHROPIC_API_KEY');
 const send = async ({ body }) => console.log(`\n--- text message ---\n${body}\n--------------------`);
@@ -17,6 +18,7 @@ const conversation = new Conversation({
   sendText: createTexter({ to: '+18765550100', send, shelterStatus }),
   stormStatus,
   shelterStatus,
+  travel: createTravel({ incidents: demoEvent ? simulatedIncidents : null }),
 });
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });

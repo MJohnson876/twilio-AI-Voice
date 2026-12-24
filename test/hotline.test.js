@@ -10,6 +10,7 @@ import { createHotline } from '../src/server.js';
 import { buildText, createTexter } from '../src/sms.js';
 import { createShelterStatus, simulatedStatus } from '../src/status.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
+import { createTravel, findPlace, simulatedIncidents } from '../src/travel.js';
 
 // A stand-in for the Claude client that plays back scripted replies.
 function fakeClient(script) {
@@ -329,4 +330,90 @@ test('shelter texts give status and coordinator, marked as a demo', () => {
   const body = buildText({ topic: 'shelters', shelter_ids: ['st-catherine-81'] }, { statusOf: simulatedStatus });
   assert.match(body, /^DEMO: .*not real/);
   assert.match(body, /OPEN, 115 of 200 spaces left\nCoordinator: 876-555-01\d\d extension 81/);
+});
+
+const demoTravel = createTravel({ incidents: simulatedIncidents });
+const shelterById = (id) => shelterData.shelters.find((s) => s.id === id);
+const drive = (parish, from, id, travel = demoTravel) => travel(parish, from).to(shelterById(id));
+
+test('known drives come out at realistic times', () => {
+  const travel = createTravel();
+  const between = (parish, from, name, low, high) => {
+    const shelter = shelterData.shelters.find((s) => s.name.startsWith(name));
+    const { drive_minutes: minutes } = travel(parish, from).to(shelter);
+    assert.ok(minutes >= low && minutes <= high, `${from} to ${name}: ${minutes} minutes`);
+  };
+  between('St. Andrew', 'Half Way Tree', 'Montego Bay High', 150, 210);
+  between('St. Andrew', 'Half Way Tree', 'Ocho Rios High', 70, 100);
+  between('St. James', 'Montego Bay', 'Black River High', 90, 130);
+});
+
+test('a starting point can be a community, a landmark or a near spelling', () => {
+  assert.equal(findPlace('Kingston', 'halfway tree').name, 'Half Way Tree');
+  assert.equal(findPlace('St. James', 'Montego Bay High').name, 'Montego Bay High');
+  assert.equal(findPlace('St. Catherine', 'Waterfard').spelling_differs, true);
+  assert.equal(findPlace('St. Catherine', 'Atlantis Under Sea'), null);
+  assert.equal(findPlace('St. Catherine', 'constructor'), null);
+});
+
+test('a closed road is named, and the time is for another way', () => {
+  const way = drive('St. Catherine', 'Waterford', 'st-catherine-81');
+  assert.deepEqual(way.closed_on_the_usual_way.map((i) => i.road), ['Southern Parade']);
+  assert.ok(way.drive_minutes > way.usual_drive_minutes);
+  assert.ok(!way.mostly_along.includes('Southern Parade'));
+  assert.equal(way.road_news, 'simulated');
+});
+
+test('a slow road adds time and is named', () => {
+  const way = drive('St. Elizabeth', 'Black River', 'st-elizabeth-4');
+  assert.deepEqual(way.delays_on_the_way.map((i) => i.cause), ['fallen trees']);
+});
+
+test('without road news we say that we cannot check, and never invent a closure', () => {
+  const way = drive('St. Catherine', 'Waterford', 'st-catherine-81', createTravel());
+  assert.equal(way.road_news, 'cannot_check');
+  assert.equal(way.closed_on_the_usual_way, undefined);
+});
+
+test('every simulated incident is on a real stretch of road', () => {
+  for (const incident of simulatedIncidents) {
+    const closed = createTravel({ incidents: [{ ...incident, effect: 'closed' }] });
+    const hit = [...PARISHES].some((parish) => ['Waterford', 'Spanish Town', 'Papine', 'Castleton', 'Black River', 'Half Way Tree'].some((from) => {
+      const { place, to } = closed(parish, from);
+      return place && shelterData.shelters.some((s) => to(s).closed_on_the_usual_way);
+    }));
+    assert.ok(hit, incident.road);
+  }
+});
+
+test('a shelter that cannot be reached is not the only answer', () => {
+  const cutOff = createTravel({ incidents: [{ ...simulatedIncidents[0], within_metres: 5000 }] });
+  const result = findShelters('St. Catherine', 'Portsmouth', { statusOf: (s) => ({ status: s.id === 'st-catherine-80' ? 'full' : 'open', spaces_left: 5 }), travel: cutOff });
+  const best = result.alternative ?? result.shelters[0];
+  assert.ok(!best.travel.no_open_road);
+});
+
+test('when nothing has room, the alternative is the shortest drive', () => {
+  const statusOf = (s) => ({ status: /Montego Bay High/.test(s.name) ? 'full' : 'open', spaces_left: 5 });
+  const { next_step: next, alternative, only_if_they_want_another: another } = findShelters('St. James', 'Montego Bay', { anyMatch: true, statusOf, travel: demoTravel });
+  assert.equal(next, 'none_has_room');
+  assert.ok(alternative.travel.drive_minutes <= another.travel.drive_minutes);
+});
+
+test('a community that is on the map but not on the list gets shelters a short drive away', () => {
+  const { next_step: next, shelters } = findShelters('St. Andrew', 'Beverly Hills', { statusOf: () => ({ status: 'open', spaces_left: 5 }), travel: demoTravel });
+  assert.equal(next, 'community_not_listed_these_are_a_short_drive_away');
+  assert.ok(shelters.every((s) => s.travel.in_the_same_community || s.travel.drive_minutes <= 30));
+});
+
+test('the text repeats the drive and the closed road from the call', async () => {
+  const texts = [];
+  const { c } = talk([
+    { tool: 'find_shelters', input: { parish: 'St. Catherine', community: 'Waterford' } },
+    { tool: 'text_details', input: { topic: 'shelters', shelter_ids: ['st-catherine-81'] } },
+    { text: 'Sent.' },
+  ], createTexter({ to: '+18765550123', send: async ({ body }) => texts.push(body) }));
+  c.travel = demoTravel;
+  await collect(c.respond('Waterford, and text it to me'));
+  assert.match(texts[0], /About 10 min drive from Waterford, 1.5 miles, without traffic\nDEMO closed: Southern Parade \(flooding\)/);
 });
