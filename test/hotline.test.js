@@ -309,9 +309,11 @@ test('when nothing has room, linked shelters with room are offered', () => {
   const statusOf = (s) => (full.has(s.id) ? { status: 'full', spaces_left: 0 } : { status: 'open', spaces_left: 9 });
   const found = findShelters('St. Catherine', 'Waterford', { statusOf });
   assert.equal(found.next_step, 'none_has_room');
-  assert.equal(found.alternatives_are, 'serving_some_of_the_same_communities');
+  assert.equal(found.alternative.where, 'serves_some_of_the_same_communities');
   assert.deepEqual([found.alternative.status, found.alternative.parish], ['open', 'St. Catherine']);
-  assert.ok(!full.has(found.alternative.id) && found.only_if_they_want_another);
+  assert.ok(!full.has(found.alternative.id));
+  assert.equal(found.only_if_they_want_another.status, 'open');
+  assert.notEqual(found.only_if_they_want_another.id, found.alternative.id);
 });
 
 test('shelters are on standby until a storm is near', async () => {

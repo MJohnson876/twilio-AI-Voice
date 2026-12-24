@@ -87,15 +87,12 @@ export function findShelters(parish, community, { anyMatch = false, statusOf, da
     const result = { ...base, shelters: checked.slice(0, MAX_RESULTS), total_matches: near.length };
     if (['open', 'standby', 'unknown'].includes(checked[0].status)) return result;
     const others = withStatus(inParish.filter((s) => !near.some((n) => n.id === s.id))).filter((s) => s.status === 'open');
-    const linked = others.filter((s) => sharesPlace(s, near));
-    const [best, another] = linked.length ? linked : others;
-    return {
-      ...result,
-      next_step: 'none_has_room',
-      alternative: best,
-      only_if_they_want_another: another,
-      alternatives_are: linked.length ? 'serving_some_of_the_same_communities' : 'elsewhere_in_the_parish_distance_unknown',
-    };
+    const linked = others.filter((s) => sharesPlace(s, near)).map((s) => ({ ...s, where: 'serves_some_of_the_same_communities' }));
+    const further = others
+      .filter((s) => !linked.some((l) => l.id === s.id))
+      .map((s) => ({ ...s, where: 'elsewhere_in_the_parish_distance_unknown' }));
+    const [best, another] = [...linked, ...further];
+    return { ...result, next_step: 'none_has_room', alternative: best, only_if_they_want_another: another };
   }
   const elsewhere = [...new Set(search(data.shelters, community).filter((s) => !s.spelling_differs).map((s) => s.parish))];
   return { ...base, shelters: [], next_step: 'ask_for_nearest_town_or_check_parish', same_name_in_other_parishes: elsewhere };
