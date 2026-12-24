@@ -4,7 +4,7 @@ A phone line anyone in Jamaica can call to ask about emergency shelters, storms 
 
 Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
-> **Not for real emergencies.** The shelters in this repository are invented sample data. In danger, call 119 (police) or 110 (fire or ambulance).
+> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. In danger, call 119 (police) or 110 (fire or ambulance).
 
 ## How it works
 
@@ -21,7 +21,8 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
 - The greeting gives 119 and 110 first. If the AI fails, the caller hears those numbers rather than silence.
 - Shelter texts are built from the data file, not written by the AI, so an address cannot be misquoted.
-- While `data/shelters.json` is marked `"sample": true`, shelter texts say TEST ONLY and the agent is told to say so on the call.
+- Shelters come from ODPEM's [National Emergency Shelter Listing 2026-2027](https://www.odpem.gov.jm/shelters/). The hotline tells callers to confirm a shelter is open, because the list does not say.
+- If the caller's community is not on the list, no shelter is offered. The agent asks for the nearest town instead of naming one across the parish.
 - Storm facts come only from the feed. The agent is told never to predict a storm's path, and if the feed is down it says it cannot check, not that there is no storm.
 - Any storm feed other than the live one is announced as a drill.
 - Calls end after ten minutes, because the number is public.
@@ -60,7 +61,8 @@ There may be no storm when you want to show the hotline working. Set `STORM_FEED
 
 ## Before real use
 
-- Replace `data/shelters.json` with the official ODPEM list, and agree who keeps it current.
+- Agree with ODPEM on use of its shelter list and who keeps it current. `scripts/import_shelters.py` loads each new season's spreadsheet.
+- The import has 795 shelters, 29 of them listed as alternatives. The spreadsheet's own total is 764, and its parish totals disagree with each other for Portland and St. Elizabeth.
 - Have ODPEM review the advice in `data/advice.json`, which is condensed from the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.
 - Test with callers who speak Jamaican Patois.
 

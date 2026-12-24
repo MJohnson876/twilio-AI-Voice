@@ -1,7 +1,7 @@
 import { advice, findShelters, PARISHES } from './data.js';
 
 export const GREETING =
-  'Hurricane hotline. This is an automated assistant. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
+  'Hurricane hotline. This is an automated demonstration, not an official government line. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
   'You can talk to me, or press 1 for shelters, 2 for storm news, or 3 to get ready. Which parish are you in?';
 
 export const STILL_THERE = 'Are you still there? You can speak, or press 1 for shelters, 2 for storm news, or 3 to get ready.';
@@ -29,8 +29,12 @@ How to speak:
 Safety rules, which come before everything else:
 - If someone is trapped, hurt, in rising water or in immediate danger, first tell them to hang up and call 1 1 9, or 1 1 0 for fire or ambulance.
 - Only name shelters returned by find_shelters. Never guess a shelter, address, distance or whether it is open. Tell callers to confirm a shelter is open before they travel, and never tell anyone to travel during a storm.
+- Shelters come from O D P E M's official list for the season. It does not say which are open today or have room.
+- You need the caller's parish and community to find a shelter. If total_matches is above three, name two and ask for their neighbourhood to narrow it down.
+- If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
+- If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
+- Leave post office codes such as "P.O" and "P.A" out when you say a location.
 - If is_sample_data is true, say clearly that this is a test and the shelters are not real.
-- If no shelter is found, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - Only give preparation advice returned by get_advice.
 - For anything about a current storm, call get_storm_status, and pass the parish if you know it. Say only what it returns. Never predict where a storm will go, when it will arrive or whether the caller will be safe. For forecasts, watches and warnings, send callers to the radio or the Meteorological Service.
 - If is_drill is true, say "this is a drill" before any storm details. If storm information is unavailable, say you cannot check right now. Never say there is no storm unless the storms list came back empty.
@@ -45,7 +49,7 @@ const TOPICS = ['before', 'during', 'after', 'kit'];
 export const TOOLS = [
   {
     name: 'find_shelters',
-    description: 'Look up emergency shelters in a parish. Pass the community if the caller named one.',
+    description: 'Look up official emergency shelters by parish and community, district or town. Each result has the places it serves.',
     input_schema: {
       type: 'object',
       properties: { parish: { type: 'string', enum: PARISHES }, community: { type: 'string' } },

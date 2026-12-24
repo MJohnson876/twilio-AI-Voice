@@ -11,8 +11,8 @@ export function buildText({ topic, shelter_ids: ids = [] }, data = shelterData) 
     const found = data.shelters.filter((s) => ids.includes(s.id)).slice(0, 3);
     if (!found.length) return null;
     if (data.sample) lines.push('TEST ONLY - not real shelters.');
-    lines.push(...found.map((s) => `${s.name}, ${s.address}, ${s.parish}`));
-    lines.push('Confirm it is open before you travel.');
+    lines.push(...found.map((s) => [s.name, s.location, s.location?.includes(s.parish) ? null : s.parish].filter(Boolean).join(', ')));
+    lines.push(`From ODPEM's ${data.season} list. Confirm it is open before you travel.`);
   } else if (['before', 'during', 'after', 'kit'].includes(topic)) {
     lines.push(topic === 'kit' ? 'Hurricane kit:' : `Hurricane advice (${topic}):`);
     lines.push(...advice[topic].map((a) => `- ${a}`));

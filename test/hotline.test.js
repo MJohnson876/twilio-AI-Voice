@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import twilio from 'twilio';
 import WebSocket from 'ws';
 import { Conversation, FALLBACK } from '../src/agent.js';
-import { findShelters, matchParish, shelterData } from '../src/data.js';
+import { findShelters, matchParish, PARISHES, shelterData } from '../src/data.js';
 import { createHotline } from '../src/server.js';
 import { buildText, createTexter } from '../src/sms.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
@@ -54,20 +54,35 @@ test('parish names match however they are written', () => {
   assert.equal(matchParish('Miami'), null);
 });
 
-test('shelter search flags sample data and unknown parishes', () => {
-  const found = findShelters('St Elizabeth', 'example bay');
-  assert.deepEqual(found.shelters.map((s) => s.id), ['sample-2']);
-  assert.equal(found.is_sample_data, true);
+test('every parish has shelters from the official list, each with its own id', () => {
+  assert.equal(shelterData.sample, false);
+  assert.equal(new Set(shelterData.shelters.map((s) => s.id)).size, shelterData.shelters.length);
+  for (const parish of PARISHES) assert.ok(findShelters(parish).total_in_parish >= 27, parish);
+});
+
+test('shelters are matched by community, town or near spelling', () => {
+  const names = (...args) => findShelters(...args).shelters.map((s) => s.name);
+  assert.deepEqual(names('St Elizabeth', 'black river'), ['Black River High School']);
+  assert.deepEqual(names('St. Elizabeth', 'Mount Osborn'), ['Mt. Osborn All Age School']);
+  assert.ok(names('Kingston', 'Half Way Tree').length && names('St. Andrew', 'Half Way Tree').length);
+  assert.ok(findShelters('St. Catherine', 'Portmore').total_matches > 3);
+  assert.equal(findShelters('Portland', 'Port Antonia').shelters[0].spelling_differs, true);
+});
+
+test('no shelter is offered when the community is missing, unknown or in another parish', () => {
   assert.equal(findShelters('Miami').error, 'unknown_parish');
-  assert.equal(findShelters('Portland').shelters.length, 0);
+  assert.equal(findShelters('Portland').next_step, 'ask_for_community');
+  const wrongParish = findShelters('Kingston', 'Black River');
+  assert.deepEqual([wrongParish.shelters, wrongParish.same_name_in_other_parishes], [[], ['St. Elizabeth']]);
 });
 
 test('texts come from our records and mark sample data', () => {
-  const body = buildText({ topic: 'shelters', shelter_ids: ['sample-1', 'invented'] });
-  assert.match(body, /TEST ONLY/);
-  assert.match(body, /1 Example Road/);
+  const { id } = findShelters('St. Elizabeth', 'Black River').shelters[0];
+  const body = buildText({ topic: 'shelters', shelter_ids: [id, 'invented'] });
+  assert.match(body, /^Black River High School, 80 High Street/);
+  assert.doesNotMatch(body, /TEST ONLY/);
   assert.equal(buildText({ topic: 'shelters', shelter_ids: ['invented'] }), null);
-  assert.doesNotMatch(buildText({ topic: 'shelters', shelter_ids: ['sample-1'] }, { ...shelterData, sample: false }), /TEST ONLY/);
+  assert.match(buildText({ topic: 'shelters', shelter_ids: [id] }, { ...shelterData, sample: true }), /TEST ONLY/);
 });
 
 test('texts are limited per call and need a real caller number', async () => {
@@ -85,11 +100,11 @@ test('a failed text is reported as failed', async () => {
 
 test('the agent looks up shelters, then answers', async () => {
   const { client, c } = talk([
-    { text: 'One moment.', tool: 'find_shelters', input: { parish: 'St. Elizabeth' } },
-    { text: 'This is a test list.' },
+    { text: 'One moment.', tool: 'find_shelters', input: { parish: 'St. Elizabeth', community: 'Black River' } },
+    { text: 'I found one.' },
   ]);
-  assert.equal(await collect(c.respond('I am in St Bess')), 'One moment. This is a test list.');
-  assert.match(client.requests[1].messages.at(-1).content[0].content, /sample-1/);
+  assert.equal(await collect(c.respond('I am in St Bess')), 'One moment. I found one.');
+  assert.match(client.requests[1].messages.at(-1).content[0].content, /Black River High School/);
   assert.ok(alternates(c.history));
 });
 
@@ -169,8 +184,8 @@ test('an unsigned phone connection is refused', async () => {
 test('a full call: question, lookup, text message, interruption', async () => {
   script.push(
     { tool: 'find_shelters', input: { parish: 'St. Elizabeth' } },
-    { text: 'I found two test shelters. Want a text?' },
-    { tool: 'text_details', input: { topic: 'shelters', shelter_ids: ['sample-1'] } },
+    { text: 'I found two shelters. Want a text?' },
+    { tool: 'text_details', input: { topic: 'shelters', shelter_ids: ['st-elizabeth-4'] } },
     { text: 'Sent.' },
     { text: 'one two three four five six seven eight nine ten', slow: true },
     { text: 'Go ahead.' },
@@ -187,10 +202,10 @@ test('a full call: question, lookup, text message, interruption', async () => {
     return inbox.map((m) => m.token).join('');
   };
   ws.send(JSON.stringify({ type: 'setup', callSid: 'CA1', from: '+18765550100' }));
-  assert.match(await ask('St Elizabeth'), /two test shelters/);
+  assert.match(await ask('St Elizabeth'), /two shelters/);
   assert.equal(await ask('yes please'), 'Sent.');
   assert.equal(sent[0].to, '+18765550100');
-  assert.match(sent[0].body, /Sample Primary School/);
+  assert.match(sent[0].body, /Black River High School/);
 
   inbox.length = 0;
   ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'tell me everything', last: true }));
