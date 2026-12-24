@@ -1,7 +1,7 @@
 import { advice, findShelters, PARISHES } from './data.js';
 
 export const GREETING =
-  'Hurricane hotline. This is an automated demonstration, not an official government line. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
+  'Hurricane hotline demonstration. This is not an official line, and shelter status is simulated. If you are in danger right now, hang up and call 1 1 9, or 1 1 0 for fire or ambulance. ' +
   'You can talk to me, or press 1 for shelters, 2 for storm news, or 3 to get ready. Which parish are you in?';
 
 export const ONE_MOMENT = 'One moment, please. ';
@@ -26,13 +26,19 @@ How to speak:
 - At most three short sentences and about 45 words, counting any question. Then stop. Plain, calm, warm words.
 - No lists, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
 - Callers may speak Jamaican Patois. Understand it, but always answer in standard English, because the voice cannot speak Patois properly. For example, if the caller says "Mi deh a Portmore an mi need somewhere fi go", begin "I can help you find a shelter in Portmore.", not "Mi can help".
-- Give at most two shelters or three tips at a time, then offer more. Tell the caller to confirm a shelter is open when you first name it, and do not repeat it after sending the text, which says it too.
+- Give at most two shelters or three tips at a time, then offer more. Do not repeat a shelter's status after sending the text, which has it too.
 - If you asked which of two things is right and the caller did not say, do not assume. Ask again.
 
 Safety rules, which come before everything else:
 - If anyone is trapped, hurt, in rising water, unable to get out or in immediate danger, your whole reply is: "Please hang up now and call 1 1 9, or 1 1 0 for fire or ambulance. Tell them where you are and who needs help." Give both numbers every time. Add no other instructions, because rescue advice must come from the emergency services.
-- Only name shelters returned by find_shelters. Never guess a shelter, address, distance or whether it is open. Tell callers to confirm a shelter is open before they travel, and never tell anyone to travel during a storm.
-- Shelters come from O D P E M's official list for the season. It does not say which are open today or have room.
+- Only name shelters returned by find_shelters. Never guess a shelter, address, distance, status or phone number. Never tell anyone to travel during a storm.
+- Shelters come from O D P E M's official list for the season. Their status and coordinator numbers come from a simulated system. The first time you give either in a call, say "in this demo".
+- Always tell the caller where they stand. Never leave them to find out for themselves whether a shelter is open.
+  - open: say it is open and how many spaces are left.
+  - full or closed: say so, then recommend a shelter that is open, with its spaces.
+  - standby: say shelters open only when a storm is near, and give the coordinator's number.
+  - next_step none_has_room: say so, and offer the alternatives with where they are. If they are elsewhere in the parish, say you cannot tell how far they are, and give the coordinator's number too.
+- When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, say it digit by digit.
 - You need the caller's parish and community to find a shelter. If next_step is ask_for_neighbourhood, ask which neighbourhood, with two or three examples. If they cannot say, search again with the same community and any_match set to true.
 - If nothing matches, ask for the nearest town, or check the parish if the same name is in another one. If that fails, say so, and suggest the parish municipal corporation, O D P E M or the radio.
 - If spelling_differs is true, check the community name with the caller before relying on the result. Say that a shelter marked alternative is a back-up.
@@ -53,7 +59,7 @@ const TOPICS = ['before', 'during', 'after', 'kit'];
 export const TOOLS = [
   {
     name: 'find_shelters',
-    description: 'Look up official emergency shelters by parish and community, district or town. Each result has the places it serves.',
+    description: 'Look up official emergency shelters by parish and community, district or town. Each result has the places it serves, whether it is open, the spaces left and the coordinator phone number.',
     input_schema: {
       type: 'object',
       properties: {
@@ -91,8 +97,8 @@ export const TOOLS = [
 const MAX_ROUNDS = 4;
 
 export class Conversation {
-  constructor({ client, model, sendText, stormStatus }) {
-    Object.assign(this, { client, model, sendText, stormStatus });
+  constructor({ client, model, sendText, stormStatus, shelterStatus }) {
+    Object.assign(this, { client, model, sendText, stormStatus, shelterStatus });
     this.history = [];
   }
 
@@ -102,7 +108,7 @@ export class Conversation {
       // The model tends to leave the community out when it widens a search, so reuse the last one.
       const community = input.community || (anyMatch && this.lastSearch?.parish === parish ? this.lastSearch.community : undefined);
       if (community) this.lastSearch = { parish, community };
-      return findShelters(parish, community, { anyMatch: anyMatch === true });
+      return findShelters(parish, community, { anyMatch: anyMatch === true, statusOf: await this.shelterStatus?.() });
     }
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') {

@@ -8,6 +8,7 @@ import { Conversation, FALLBACK } from '../src/agent.js';
 import { findShelters, matchParish, PARISHES, shelterData } from '../src/data.js';
 import { createHotline } from '../src/server.js';
 import { buildText, createTexter } from '../src/sms.js';
+import { createShelterStatus, simulatedStatus } from '../src/status.js';
 import { createStormWatch, LIVE_FEED } from '../src/storms.js';
 
 // A stand-in for the Claude client that plays back scripted replies.
@@ -85,7 +86,7 @@ test('texts come from our records and mark sample data', () => {
   assert.match(body, /^Black River High School, 80 High Street/);
   assert.doesNotMatch(body, /TEST ONLY/);
   assert.equal(buildText({ topic: 'shelters', shelter_ids: ['invented'] }), null);
-  assert.match(buildText({ topic: 'shelters', shelter_ids: [id] }, { ...shelterData, sample: true }), /TEST ONLY/);
+  assert.match(buildText({ topic: 'shelters', shelter_ids: [id] }, { data: { ...shelterData, sample: true } }), /TEST ONLY/);
 });
 
 test('texts are limited per call and need a real caller number', async () => {
@@ -282,4 +283,42 @@ test('a caller who cannot name a neighbourhood still gets shelters for the town'
   assert.equal((await find({ parish: 'St. Catherine', community: 'Portmore' })).next_step, 'ask_for_neighbourhood');
   assert.equal((await find({ parish: 'St. Catherine', any_match: true })).shelters.length, 3);
   assert.equal((await find({ parish: 'Portland', any_match: true })).next_step, 'ask_for_community');
+});
+
+test('simulated numbers can never reach a real phone, and each coordinator has their own', () => {
+  const phones = shelterData.shelters.map((s) => simulatedStatus(s).coordinator_phone);
+  for (const phone of phones) assert.match(phone, /^876-555-01\d\d extension \d+$/);
+  assert.equal(new Set(phones).size, phones.length);
+});
+
+test('a full shelter is reported, and one with room is listed first', () => {
+  const { shelters } = findShelters('St. Catherine', 'Waterford', { statusOf: simulatedStatus });
+  assert.deepEqual(shelters.map((s) => [s.name, s.status, s.spaces_left]), [
+    ['Portsmouth Primary School', 'open', 115],
+    ['HEART School of Construction', 'full', 0],
+  ]);
+});
+
+test('when nothing has room, linked shelters with room are offered', () => {
+  const full = new Set(['st-catherine-80', 'st-catherine-81']);
+  const statusOf = (s) => (full.has(s.id) ? { status: 'full', spaces_left: 0 } : { status: 'open', spaces_left: 9 });
+  const found = findShelters('St. Catherine', 'Waterford', { statusOf });
+  assert.equal(found.next_step, 'none_has_room');
+  assert.ok(found.alternatives.length > 0);
+  assert.ok(found.alternatives.every((s) => s.status === 'open' && s.parish === 'St. Catherine' && !full.has(s.id)));
+});
+
+test('shelters are on standby until a storm is near', async () => {
+  const [shelter] = shelterData.shelters;
+  const status = async (stormStatus, demoEvent) => (await createShelterStatus({ stormStatus, demoEvent })())(shelter).status;
+  assert.equal(await status(async () => ({ storms: [] })), 'standby');
+  assert.equal(await status(async () => ({ error: 'storm_information_unavailable' })), 'standby');
+  assert.notEqual(await status(async () => ({ storms: [{ distance_miles: 110 }] })), 'standby');
+  assert.notEqual(await status(undefined, true), 'standby');
+});
+
+test('shelter texts give status and coordinator, marked as a demo', () => {
+  const body = buildText({ topic: 'shelters', shelter_ids: ['st-catherine-81'] }, { statusOf: simulatedStatus });
+  assert.match(body, /^DEMO: .*not real/);
+  assert.match(body, /OPEN, 115 of 200 spaces left\nCoordinator: 876-555-01\d\d extension 81/);
 });

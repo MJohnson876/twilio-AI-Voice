@@ -1,0 +1,8 @@
+{
+  "note": "SIMULATED. Fixed examples for the demo. Every other shelter gets made-up numbers from src/status.js.",
+  "shelters": {
+    "st-catherine-80": { "status": "full", "capacity": 150, "people": 150 },
+    "st-catherine-81": { "status": "open", "capacity": 200, "people": 85 },
+    "st-elizabeth-4": { "status": "open", "capacity": 250, "people": 110 }
+  }
+}

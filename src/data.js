@@ -4,6 +4,7 @@ const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}`, import
 
 export const shelterData = load('shelters.json');
 export const advice = load('advice.json');
+export const demoStatus = load('demo_status.json');
 
 export const PARISHES = [
   'Kingston', 'St. Andrew', 'St. Thomas', 'Portland', 'St. Mary', 'St. Ann', 'Trelawny',
@@ -55,8 +56,15 @@ function search(shelters, community) {
     .map((m) => ({ ...m.s, ...(best === 2 && { spelling_differs: true }) }));
 }
 
+// We have no map positions, so "nearby" means that both shelters serve one of the same communities.
+function sharesPlace(shelter, others) {
+  const served = (s) => (s.serves ?? '').split(',').map(key).filter(Boolean);
+  const wanted = new Set(others.flatMap(served));
+  return served(shelter).some((p) => wanted.has(p));
+}
+
 /** Shelters near a community. Without a match we return none, because a shelter across the parish is no help. */
-export function findShelters(parish, community, { anyMatch = false, data = shelterData } = {}) {
+export function findShelters(parish, community, { anyMatch = false, statusOf, data = shelterData } = {}) {
   const name = matchParish(parish);
   if (!name) return { error: 'unknown_parish', parishes: PARISHES };
   const inParish = data.shelters.filter((s) => s.parish === listedAs(name));
@@ -67,7 +75,22 @@ export function findShelters(parish, community, { anyMatch = false, data = shelt
     const areas = near.map((s) => (s.serves ?? '').split(',')[0].trim()).filter((a) => a && key(a) !== key(community));
     return { ...base, shelters: [], total_matches: near.length, next_step: 'ask_for_neighbourhood', neighbourhoods: [...new Set(areas)].slice(0, 4) };
   }
-  if (near.length) return { ...base, shelters: near.slice(0, MAX_RESULTS), total_matches: near.length };
+  if (near.length) {
+    if (!statusOf) return { ...base, shelters: near.slice(0, MAX_RESULTS), total_matches: near.length };
+    const withStatus = (list) => list.map((s) => ({ ...s, ...statusOf(s) }));
+    // Shelters with room come first, so a full one is never the only answer when another has space.
+    const checked = withStatus(near).sort((a, b) => (b.status === 'open') - (a.status === 'open'));
+    const result = { ...base, shelters: checked.slice(0, MAX_RESULTS), total_matches: near.length };
+    if (['open', 'standby'].includes(checked[0].status)) return result;
+    const others = withStatus(inParish.filter((s) => !near.some((n) => n.id === s.id))).filter((s) => s.status === 'open');
+    const linked = others.filter((s) => sharesPlace(s, near));
+    return {
+      ...result,
+      next_step: 'none_has_room',
+      alternatives: (linked.length ? linked : others).slice(0, 2),
+      alternatives_are: linked.length ? 'serving_some_of_the_same_communities' : 'elsewhere_in_the_parish_distance_unknown',
+    };
+  }
   const elsewhere = [...new Set(search(data.shelters, community).filter((s) => !s.spelling_differs).map((s) => s.parish))];
   return { ...base, shelters: [], next_step: 'ask_for_nearest_town_or_check_parish', same_name_in_other_parishes: elsewhere };
 }

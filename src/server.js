@@ -34,7 +34,7 @@ export function buildTwiml(host) {
   return response.toString();
 }
 
-export function createHotline({ client, model, host, authToken, send, stormStatus, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
+export function createHotline({ client, model, host, authToken, send, stormStatus, shelterStatus, silence = SILENCE, slowReplyMs = SLOW_REPLY_MS }) {
   const signed = (req, url, params) =>
     twilio.validateRequest(authToken, req.headers['x-twilio-signature'] ?? '', url, params);
 
@@ -68,12 +68,12 @@ export function createHotline({ client, model, host, authToken, send, stormStatu
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, silence, slowReplyMs }));
+    sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, { client, model, send, stormStatus, shelterStatus, silence, slowReplyMs }));
   });
   return server;
 }
 
-function handleCall(ws, { client, model, send, stormStatus, silence, slowReplyMs }) {
+function handleCall(ws, { client, model, send, stormStatus, shelterStatus, silence, slowReplyMs }) {
   let conversation;
   let controller;
   let running = Promise.resolve();
@@ -133,7 +133,13 @@ function handleCall(ws, { client, model, send, stormStatus, silence, slowReplyMs
       return;
     }
     if (msg.type === 'setup') {
-      conversation = new Conversation({ client, model, sendText: createTexter({ to: msg.from, send }), stormStatus });
+      conversation = new Conversation({
+        client,
+        model,
+        sendText: createTexter({ to: msg.from, send, shelterStatus }),
+        stormStatus,
+        shelterStatus,
+      });
       waitForCaller(GREETING.length);
     } else if (!conversation) {
       if (msg.type === 'error') console.error('Relay error:', msg.description);

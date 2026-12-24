@@ -12,4 +12,7 @@ export function requireEnv(...names) {
 
 export const model = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
 
+// The demo acts as if a hurricane is under way unless this is set to false.
+export const demoEvent = process.env.DEMO_EVENT !== 'false';
+
 export const stormFeed = process.env.STORM_FEED_URL || undefined;

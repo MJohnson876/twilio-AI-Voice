@@ -4,7 +4,7 @@ A phone line anyone in Jamaica can call to ask about emergency shelters, storms 
 
 Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 
-> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. In danger, call 119 (police) or 110 (fire or ambulance).
+> **A hackathon demonstration, not an official service.** It is not run or endorsed by ODPEM. Shelter names and locations are real, but **whether a shelter is open, how full it is and its coordinator's number are all simulated**. In danger, call 119 (police) or 110 (fire or ambulance).
 
 ## How it works
 
@@ -12,16 +12,18 @@ Entry for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent).
 2. The server connects the call to **Twilio Conversation Relay**, Twilio's AI voice service. It turns the caller's speech into text and speaks the replies in an AI voice.
 3. Conversation Relay sends the caller's words to `/relay` over a WebSocket. Claude decides what to say, using four tools: `find_shelters`, `get_storm_status`, `get_advice` and `text_details`.
 4. Replies are streamed back as they are written, and stop if the caller interrupts.
-5. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
-6. Callers on a noisy line can press 1 for shelters, 2 for storm news or 3 to get ready.
-7. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
-8. If the caller agrees, Twilio texts the details to the number they called from.
+5. `find_shelters` checks a shelter status system for each match: open, full or closed, spaces left, and the coordinator's number. If a shelter is full or closed, it offers one with room. That system is simulated in `src/status.js`; a real one can replace it by returning the same fields.
+6. `get_storm_status` reads the US National Hurricane Center's live feed and works out how far each Atlantic storm is from the caller's parish.
+7. Callers on a noisy line can press 1 for shelters, 2 for storm news or 3 to get ready.
+8. If the line goes quiet, the hotline asks once whether the caller is there, then says goodbye and hangs up.
+9. If the caller agrees, Twilio texts the details to the number they called from.
 
 ## Safety choices
 
 - The greeting gives 119 and 110 first. If the AI fails, the caller hears those numbers rather than silence.
 - Shelter texts are built from the data file, not written by the AI, so an address cannot be misquoted.
-- Shelters come from ODPEM's [National Emergency Shelter Listing 2026-2027](https://www.odpem.gov.jm/shelters/). The hotline tells callers to confirm a shelter is open, because the list does not say.
+- Shelters come from ODPEM's [National Emergency Shelter Listing 2026-2027](https://www.odpem.gov.jm/shelters/). The list does not say which are open, so status comes from the simulated system, and the greeting, the agent and the texts all say so.
+- Simulated coordinator numbers use 555-0100 to 555-0199, which are reserved for fiction, so they cannot reach a real person.
 - If the caller's community is not on the list, no shelter is offered. The agent asks for the nearest town instead of naming one across the parish.
 - Storm facts come only from the feed. The agent is told never to predict a storm's path, and if the feed is down it says it cannot check, not that there is no storm.
 - Any storm feed other than the live one is announced as a drill.
@@ -55,12 +57,17 @@ The server can run on any host that keeps it awake and supports WebSockets. The 
 
 There may be no storm when you want to show the hotline working. Set `STORM_FEED_URL` to a file from the [NHC archive](https://www.nhc.noaa.gov/archive/activeJson/), such as [Hurricane Melissa on October 27, 2025](https://www.nhc.noaa.gov/archive/activeJson/2025/CurrentStorms_2025-10-27-2356.json). Clear it afterwards to go back to live storms.
 
+## Shelter events
+
+Shelters open for an event, not all year. With `DEMO_EVENT=true` (the default) they act as if a hurricane is under way. With `DEMO_EVENT=false` they are on standby until a storm in the feed comes within 300 miles, and callers are given the coordinator instead.
+
 ## Tests
 
 `npm test` runs a full simulated call, including an interruption, with no accounts or network needed.
 
 ## Before real use
 
+- Replace the simulated shelter status and coordinator numbers with a live system run by ODPEM or the municipal corporations.
 - Agree with ODPEM on use of its shelter list and who keeps it current. `scripts/import_shelters.py` loads each new season's spreadsheet.
 - The import has 795 shelters, 29 of them listed as alternatives. The spreadsheet's own total is 764, and its parish totals disagree with each other for Portland and St. Elizabeth.
 - Have ODPEM review the advice in `data/advice.json`, which is condensed from the [JIS](https://jis.gov.jm/information/tips/hurricane-tips/) and [ODPEM](https://www.odpem.org.jm/family-disaster-preparedness-tips/) websites.

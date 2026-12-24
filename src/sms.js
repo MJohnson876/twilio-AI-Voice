@@ -5,14 +5,29 @@ const MAX_TEXTS_PER_CALL = 3;
 
 // The text is built from our records, never from words the model wrote,
 // so a shelter address cannot be misquoted.
-export function buildText({ topic, shelter_ids: ids = [] }, data = shelterData) {
+const STATUS = {
+  open: (s) => `OPEN, ${s.spaces_left} of ${s.capacity} spaces left`,
+  full: () => 'FULL',
+  closed: () => 'CLOSED',
+  standby: () => 'Opens only when a storm is near',
+};
+
+function shelterLines(s, statusOf) {
+  const place = [s.name, s.location, s.location?.includes(s.parish) ? null : s.parish].filter(Boolean).join(', ');
+  if (!statusOf) return [place];
+  const status = statusOf(s);
+  return [place, STATUS[status.status](status), `Coordinator: ${status.coordinator_phone}`];
+}
+
+export function buildText({ topic, shelter_ids: ids = [] }, { data = shelterData, statusOf } = {}) {
   const lines = [];
   if (topic === 'shelters') {
     const found = data.shelters.filter((s) => ids.includes(s.id)).slice(0, 3);
     if (!found.length) return null;
     if (data.sample) lines.push('TEST ONLY - not real shelters.');
-    lines.push(...found.map((s) => [s.name, s.location, s.location?.includes(s.parish) ? null : s.parish].filter(Boolean).join(', ')));
-    lines.push(`From ODPEM's ${data.season} list. Confirm it is open before you travel.`);
+    if (statusOf?.(found[0]).simulated) lines.push('DEMO: shelter status and coordinator numbers are not real.');
+    lines.push(...found.flatMap((s) => shelterLines(s, statusOf)));
+    lines.push(`Shelters from ODPEM's ${data.season} list.`);
   } else if (['before', 'during', 'after', 'kit'].includes(topic)) {
     lines.push(topic === 'kit' ? 'Hurricane kit:' : `Hurricane advice (${topic}):`);
     lines.push(...advice[topic].map((a) => `- ${a}`));
@@ -21,12 +36,12 @@ export function buildText({ topic, shelter_ids: ids = [] }, data = shelterData) 
   return lines.join('\n');
 }
 
-export function createTexter({ to, send }) {
+export function createTexter({ to, send, shelterStatus }) {
   let sent = 0;
   return async (input) => {
     if (!E164.test(to ?? '')) return { ok: false, reason: 'caller_number_hidden' };
     if (sent >= MAX_TEXTS_PER_CALL) return { ok: false, reason: 'limit_reached' };
-    const body = buildText(input);
+    const body = buildText(input, { statusOf: await shelterStatus?.() });
     if (!body) return { ok: false, reason: 'nothing_to_send' };
     sent += 1;
     try {

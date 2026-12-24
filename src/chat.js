@@ -2,17 +2,21 @@
 import { createInterface } from 'node:readline/promises';
 import Anthropic from '@anthropic-ai/sdk';
 import { Conversation, GREETING } from './agent.js';
-import { model, requireEnv, stormFeed } from './env.js';
+import { demoEvent, model, requireEnv, stormFeed } from './env.js';
 import { createTexter } from './sms.js';
+import { createShelterStatus } from './status.js';
 import { createStormWatch } from './storms.js';
 
 requireEnv('ANTHROPIC_API_KEY');
 const send = async ({ body }) => console.log(`\n--- text message ---\n${body}\n--------------------`);
+const stormStatus = createStormWatch({ url: stormFeed });
+const shelterStatus = createShelterStatus({ stormStatus, demoEvent });
 const conversation = new Conversation({
   client: new Anthropic(),
   model,
-  sendText: createTexter({ to: '+18765550100', send }),
-  stormStatus: createStormWatch({ url: stormFeed }),
+  sendText: createTexter({ to: '+18765550100', send, shelterStatus }),
+  stormStatus,
+  shelterStatus,
 });
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
