@@ -102,7 +102,7 @@ function quickestFrom(start, slowdown) {
     stretches: (to) => {
       const path = [];
       for (let n = to; cameBy[n] >= 0; n = cameFrom[n]) path.push(cameBy[n]);
-      return path;
+      return path.reverse();
     },
   };
 }
@@ -119,7 +119,18 @@ export function findPlace(parish, spoken) {
 
 const roundUp = (minutes) => Math.max(5, Math.ceil(minutes / 5) * 5);
 const roundMiles = (m) => Math.max(0.5, Math.round((m / METRES_PER_MILE) * 2) / 2);
-const say = ({ road, where, effect, cause }) => ({ road, where, effect, cause });
+const summary = ({ road, where, effect, cause }) => ({ road, where, effect, cause });
+// Written here, not by the model, so a closure is never left out or made to sound passable.
+const sentence = ({ road, where, effect, cause }) =>
+  (effect === 'closed' ? `${road} ${where} is closed because of ${cause}.` : `${road} ${where} is slow because of ${cause}.`);
+
+function roadSentence(closures, delays, reachable) {
+  const names = closures.map((i) => i.road).join(' and ');
+  const causes = [...new Set(closures.map((i) => i.cause))].join(' and ');
+  const closed = names && `${names} ${closures.length > 1 ? 'are' : 'is'} closed because of ${causes}`;
+  if (!reachable) return `${closed}, and I know of no other way there.`;
+  return [closed && `${closed}, so that time is for another way round.`, ...delays.map(sentence)].filter(Boolean).join(' ');
+}
 
 function mainRoads(stretches) {
   const byName = new Map();
@@ -173,7 +184,7 @@ export function createTravel({ incidents = null } = {}) {
       const minutes = (route) => (route.seconds(end.junction) + offRoad / OFF_ROAD_METRES_PER_SECOND) / 60;
       const usualWay = usual.stretches(end.junction);
       const closures = on(usualWay).filter((i) => i.effect === 'closed');
-      if (today.seconds(end.junction) === Infinity) return { ...base, no_open_road: true, closed_on_the_usual_way: closures.map(say) };
+      if (today.seconds(end.junction) === Infinity) return { ...base, no_open_road: true, closed_on_the_usual_way: closures.map(summary), say_about_roads: roadSentence(closures, [], false) };
 
       const way = today.stretches(end.junction);
       const miles = roundMiles(way.reduce((sum, e) => sum + edges[e + 2], offRoad));
@@ -184,8 +195,9 @@ export function createTravel({ incidents = null } = {}) {
         miles,
         ...(miles <= WALK_MILES && { walk_minutes: roundUp((miles / WALK_MPH) * 60) }),
         mostly_along: mainRoads(way),
-        ...(closures.length && { closed_on_the_usual_way: closures.map(say), usual_drive_minutes: roundUp(minutes(usual)) }),
-        ...(on(way).length && { delays_on_the_way: on(way).map(say) }),
+        ...(closures.length && { closed_on_the_usual_way: closures.map(summary), usual_drive_minutes: roundUp(minutes(usual)) }),
+        ...(on(way).length && { delays_on_the_way: on(way).map(summary) }),
+        ...((closures.length || on(way).length) && { say_about_roads: roadSentence(closures, on(way), true) }),
       };
     };
     const { name, spelling_differs } = place;
@@ -193,10 +205,17 @@ export function createTravel({ incidents = null } = {}) {
   };
 }
 
-/** Every road problem we know of, for a caller who asks about a road rather than a shelter. */
-export function roadNews(incidents) {
-  if (!incidents) return { road_news: 'cannot_check' };
-  return { road_news: 'simulated', problems: incidents.map((i) => ({ ...say(i), parish: i.parish })) };
+const CANNOT_CHECK = 'I cannot check for road closures. Please listen to the radio.';
+
+/** What to say about one road, or about every road in a parish, for a caller who asks about roads. */
+export function roadNews(incidents, { road, parish } = {}) {
+  if (!incidents) return { road_news: 'cannot_check', say: CANNOT_CHECK };
+  const wanted = placeKey(road);
+  const named = ({ road: name, also_called: others = [] }) =>
+    [name, ...others].map(placeKey).some((k) => wanted.includes(k) || (wanted.length >= 5 && k.includes(wanted)));
+  const found = incidents.filter((i) => (wanted ? named(i) : !parish || i.parish === parish));
+  const none = `I have no report about ${road || 'roads there'}, but that does not mean it is open.`;
+  return { road_news: 'simulated', say: found.map(sentence).join(' ') || none };
 }
 
 export const simulatedIncidents = demoRoads.incidents;

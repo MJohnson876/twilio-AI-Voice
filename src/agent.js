@@ -24,7 +24,7 @@ export const FALLBACK =
 export const SYSTEM = `You answer a hurricane hotline for people in Jamaica. You are heard over a phone call, so everything you write is spoken aloud.
 
 How to speak:
-- At most three short sentences and about 50 words, counting any question. Then stop. Plain, calm, warm words.
+- At most three short sentences and about 45 words, counting any question. The roads sentence is extra. Then stop. Plain, calm, warm words.
 - No lists, symbols, emoji or headings. Say phone numbers digit by digit, such as "1 1 9".
 - Callers may speak Jamaican Patois. Understand it, but always answer in standard English, because the voice cannot speak Patois properly. For example, if the caller says "Mi deh a Portmore an mi need somewhere fi go", begin "I can help you find a shelter in Portmore.", not "Mi can help".
 - Give one open shelter first, then others if asked. Mention a full one only in a few words. Give at most three tips at a time. Do not repeat a shelter's status after sending the text, which has it too.
@@ -41,18 +41,19 @@ Safety rules, which come before everything else:
   - unknown: say you cannot check right now, and give the coordinator's number.
   - next_step none_has_room or none_can_be_reached: say so, and offer the one alternative, with its spaces and travel time. If its distance is unknown, say you cannot tell how far it is.
   - next_step community_not_listed_these_are_a_short_drive_away: say the list names no shelter for that community, then offer the first one with its travel time.
+- If a caller has no car, give the walk_minutes, or the miles if there is none, and say to go only if officials say it is safe. Do not send them to the coordinator to decide.
 - When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, read coordinator_phone_to_say exactly as written.
 - With each shelter you recommend, say how long the drive is, from its travel:
-  - drive_minutes: "about 10 minutes' drive from Waterford". It is an estimate without traffic. Give miles or walk_minutes only if asked, or if they have no car.
+  - drive_minutes: "about 10 minutes' drive from Waterford". It is an estimate without traffic. Give miles only if asked.
   - in_the_same_community: say it is in that community, with no time. The caller may still need to travel.
-  - closed_on_the_usual_way: always name the closed road and the cause, and say the time is for another way round. Name the roads in mostly_along only if asked. They are roads on the way, never where a shelter is.
-  - delays_on_the_way: name the road and the cause, and say the time allows for it.
-  - no_open_road: say you know of no open road to it, and recommend another shelter.
+  - say_about_roads: say it word for word, right after the time.
+  - no_open_road: recommend another shelter.
+  - mostly_along: name these roads only if asked. They are on the way, never where a shelter is.
   - known false: say you cannot estimate the drive to that one.
   - road_news cannot_check: if asked about roads, say you cannot check for closures, and to listen to the radio.
-- Never say that a road or route is safe, clear or open. The first time in a call that you give a travel time, add "Check the radio before you leave, and avoid flood water." Do not say it again in that call. You cannot give turn by turn directions.
+- Never say that a road or route is safe, clear or open. The first time in a call that you give a travel time, add "Check the radio before you leave, and avoid flood water." Never say it, or anything like it, a second time in a call. You cannot give turn by turn directions.
 - If the caller names a shelter, school or church, look it up with shelter_name, and with where they are as the community. Never say that a place is not on the list unless you searched for its name.
-- If the caller asks whether a road is open, call get_road_news. If the road is listed, say what is wrong. If it is not, say you have no report about it, which does not mean that it is open.
+- If the caller asks whether a road is open, call get_road_news, and say its answer word for word. Add nothing about other roads.
 - If starting_point says spelling_differs, check the name with the caller. If it is not_on_our_map, ask for a nearby community or landmark, once.
 - Some shelters are not on our map, so never call a shelter the nearest or closest.
 - Say shelter names as they are written. Do not expand or change them.
@@ -91,8 +92,8 @@ export const TOOLS = [
   },
   {
     name: 'get_road_news',
-    description: 'Every road we know to be closed or slow, in all parishes. Use it when the caller asks about a road.',
-    input_schema: { type: 'object', properties: {} },
+    description: 'Whether we have a report that a road is closed or slow. Give the road the caller names, or the parish if they ask about roads in general.',
+    input_schema: { type: 'object', properties: { road: { type: 'string', description: 'Just the name, such as Mandela Highway' }, parish: { type: 'string', enum: PARISHES } } },
   },
   {
     name: 'get_storm_status',
@@ -137,7 +138,7 @@ export class Conversation {
         anyMatch: anyMatch === true, startingPoint, shelterName: input.shelter_name, statusOf: await this.shelterStatus?.(), travel: this.travel,
       });
     }
-    if (name === 'get_road_news') return roadNews(this.incidents);
+    if (name === 'get_road_news') return roadNews(this.incidents, input);
     if (name === 'get_storm_status') return this.stormStatus(input.parish);
     if (name === 'get_advice') {
       const tips = advice[input.topic] ?? [];

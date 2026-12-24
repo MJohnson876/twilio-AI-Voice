@@ -430,8 +430,19 @@ test('a shelter can be looked up by name from another community', () => {
 
 test('road questions get the reports we have, or a plain "cannot check"', async () => {
   const { c } = talk([]);
-  assert.deepEqual(await c.runTool({ name: 'get_road_news', input: {} }), { road_news: 'cannot_check' });
+  const ask = async (input) => (await c.runTool({ name: 'get_road_news', input })).say;
+  assert.match(await ask({ road: 'Bog Walk Gorge' }), /cannot check/);
   c.incidents = simulatedIncidents;
-  const { problems } = await c.runTool({ name: 'get_road_news', input: {} });
-  assert.ok(problems.some((p) => p.road === 'Bog Walk Gorge' && p.effect === 'closed' && PARISHES.includes(p.parish)));
+  assert.match(await ask({ road: 'the gorge road' }), /^Bog Walk Gorge .* is closed because of flooding\.$/);
+  assert.equal(await ask({ road: 'Mandela Highway' }), 'I have no report about Mandela Highway, but that does not mean it is open.');
+  assert.match(await ask({ parish: 'St. Catherine' }), /Southern Parade .* closed .*Bog Walk Gorge .* closed/);
+});
+
+test('every closed road on the usual way is named in one sentence', () => {
+  assert.equal(
+    drive('St. Catherine', 'Bog Walk', 'st-catherine-81').say_about_roads,
+    'Bog Walk Gorge and Southern Parade are closed because of flooding, so that time is for another way round.',
+  );
+  assert.equal(drive('St. Elizabeth', 'Black River', 'st-elizabeth-4').say_about_roads, 'High Street in Black River is slow because of fallen trees.');
+  assert.equal(drive('St. Andrew', 'Papine', 'kingston-st-andrew-62').say_about_roads, undefined);
 });
