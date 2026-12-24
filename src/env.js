@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { LIVE_FEED, MELISSA_FEED } from './storms.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -15,4 +16,5 @@ export const model = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
 // The demo acts as if a hurricane is under way unless this is set to false.
 export const demoEvent = process.env.DEMO_EVENT !== 'false';
 
-export const stormFeed = process.env.STORM_FEED_URL || undefined;
+// The demo hurricane is Melissa, so storm news and shelter status tell the same story.
+export const stormFeed = process.env.STORM_FEED_URL || (demoEvent ? MELISSA_FEED : LIVE_FEED);

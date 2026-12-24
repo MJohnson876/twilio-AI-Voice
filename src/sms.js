@@ -10,6 +10,7 @@ const STATUS = {
   full: () => 'FULL',
   closed: () => 'CLOSED',
   standby: () => 'Opens only when a storm is near',
+  unknown: () => 'We could not check if it is open. Call the coordinator.',
 };
 
 function shelterLines(s, statusOf) {

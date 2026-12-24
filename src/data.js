@@ -81,7 +81,7 @@ export function findShelters(parish, community, { anyMatch = false, statusOf, da
     // Shelters with room come first, so a full one is never the only answer when another has space.
     const checked = withStatus(near).sort((a, b) => (b.status === 'open') - (a.status === 'open'));
     const result = { ...base, shelters: checked.slice(0, MAX_RESULTS), total_matches: near.length };
-    if (['open', 'standby'].includes(checked[0].status)) return result;
+    if (['open', 'standby', 'unknown'].includes(checked[0].status)) return result;
     const others = withStatus(inParish.filter((s) => !near.some((n) => n.id === s.id))).filter((s) => s.status === 'open');
     const linked = others.filter((s) => sharesPlace(s, near));
     return {

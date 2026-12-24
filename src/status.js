@@ -23,10 +23,10 @@ function madeUp(id) {
   return { status: 'open', capacity, people: Math.round((capacity * (roll - 4)) / 20) };
 }
 
-export function simulatedStatus(shelter, active = true) {
+export function simulatedStatus(shelter, event = 'active') {
   const contact = { simulated: true, coordinator_phone: coordinatorPhone(shelter) };
-  // Shelters only open for an event. Otherwise the coordinator is the one to ask.
-  if (!active) return { ...contact, status: 'standby' };
+  // Shelters only open for an event. If there is none, or we cannot tell, the coordinator is the one to ask.
+  if (event !== 'active') return { ...contact, status: event };
   const { status, capacity, people } = demoStatus.shelters[shelter.id] ?? madeUp(shelter.id);
   return { ...contact, status, capacity, people, spaces_left: status === 'open' ? capacity - people : 0 };
 }
@@ -34,9 +34,10 @@ export function simulatedStatus(shelter, active = true) {
 /** Resolves to a lookup for one shelter. Shelters are active when a storm is near, or always with demoEvent. */
 export function createShelterStatus({ stormStatus, demoEvent = false }) {
   return async () => {
-    if (demoEvent) return (shelter) => simulatedStatus(shelter, true);
-    const { storms = [] } = await stormStatus();
-    const active = storms.some((s) => s.distance_miles <= NEARBY_STORM_MILES);
-    return (shelter) => simulatedStatus(shelter, active);
+    if (demoEvent) return (shelter) => simulatedStatus(shelter);
+    const { storms } = await stormStatus();
+    const near = storms?.some((s) => s.distance_miles <= NEARBY_STORM_MILES);
+    const event = !storms ? 'unknown' : near ? 'active' : 'standby';
+    return (shelter) => simulatedStatus(shelter, event);
   };
 }

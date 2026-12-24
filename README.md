@@ -53,13 +53,11 @@ Conversation Relay needs an upgraded Twilio account; it is not available on tria
 
 The server can run on any host that keeps it awake and supports WebSockets. The `Dockerfile` builds it, `/health` reports that it is up, and the log shows how long each reply took to start.
 
-## Run a drill
+## The demo drill
 
-There may be no storm when you want to show the hotline working. Set `STORM_FEED_URL` to a file from the [NHC archive](https://www.nhc.noaa.gov/archive/activeJson/), such as [Hurricane Melissa on October 27, 2025](https://www.nhc.noaa.gov/archive/activeJson/2025/CurrentStorms_2025-10-27-2356.json). Clear it afterwards to go back to live storms.
+There may be no storm when you want to show the hotline working, and shelters open for an event, not all year. So with `DEMO_EVENT=true` (the default) the hotline runs a drill: it replays [Hurricane Melissa on October 27, 2025](https://www.nhc.noaa.gov/archive/activeJson/2025/CurrentStorms_2025-10-27-2356.json), with shelters open and filling up. It still checks the live feed and tells callers whether there is a real storm.
 
-## Shelter events
-
-Shelters open for an event, not all year. With `DEMO_EVENT=true` (the default) they act as if a hurricane is under way. With `DEMO_EVENT=false` they are on standby until a storm in the feed comes within 300 miles, and callers are given the coordinator instead.
+With `DEMO_EVENT=false` it reports live storms only. Shelters are on standby until a storm comes within 300 miles, and callers are given the coordinator instead. To replay another storm, set `STORM_FEED_URL` to a file from the [NHC archive](https://www.nhc.noaa.gov/archive/activeJson/).
 
 ## Tests
 

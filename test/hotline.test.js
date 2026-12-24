@@ -129,8 +129,10 @@ const melissa = JSON.parse(readFileSync(new URL('./fixtures/melissa-2025-10-27.j
 const feed = (body, status = 200) => async () => new Response(JSON.stringify(body), { status });
 
 test('a real storm is measured from the parish, and an old file is marked as a drill', async () => {
-  const { is_drill: drill, storms } = await createStormWatch({ url: 'https://example.org/old.json', fetch: feed(melissa) })('St. Elizabeth');
+  const fetch = async (url) => (url === LIVE_FEED ? feed({ activeStorms: [] }) : feed(melissa))();
+  const { is_drill: drill, storms, real_storms_now: real } = await createStormWatch({ url: 'https://example.org/old.json', fetch })('St. Elizabeth');
   assert.equal(drill, true);
+  assert.deepEqual(real, []);
   assert.equal(storms.length, 1, 'the Pacific storm in the same file is left out');
   assert.deepEqual(storms[0], {
     name: 'Melissa', kind: 'hurricane', category: 5, wind_mph: 175, distance_miles: 110, distance_from: 'St. Elizabeth',
@@ -142,7 +144,7 @@ test('no storms is different from not knowing', async () => {
   const quiet = await createStormWatch({ url: LIVE_FEED, fetch: feed({ activeStorms: [] }) })();
   assert.deepEqual([quiet.is_drill, quiet.storms], [false, []]);
   for (const fetch of [feed({}, 503), feed({}), async () => { throw new Error('offline'); }]) {
-    assert.deepEqual(await createStormWatch({ fetch })(), { error: 'storm_information_unavailable' });
+    assert.deepEqual(await createStormWatch({ fetch })(), { is_drill: false, error: 'storm_information_unavailable' });
   }
 });
 
@@ -292,7 +294,7 @@ test('simulated numbers can never reach a real phone, and each coordinator has t
 });
 
 test('a full shelter is reported, and one with room is listed first', () => {
-  const { shelters } = findShelters('St. Catherine', 'Waterford', { statusOf: simulatedStatus });
+  const { shelters } = findShelters('St. Catherine', 'Waterford', { statusOf: (s) => simulatedStatus(s) });
   assert.deepEqual(shelters.map((s) => [s.name, s.status, s.spaces_left]), [
     ['Portsmouth Primary School', 'open', 115],
     ['HEART School of Construction', 'full', 0],
@@ -312,9 +314,9 @@ test('shelters are on standby until a storm is near', async () => {
   const [shelter] = shelterData.shelters;
   const status = async (stormStatus, demoEvent) => (await createShelterStatus({ stormStatus, demoEvent })())(shelter).status;
   assert.equal(await status(async () => ({ storms: [] })), 'standby');
-  assert.equal(await status(async () => ({ error: 'storm_information_unavailable' })), 'standby');
-  assert.notEqual(await status(async () => ({ storms: [{ distance_miles: 110 }] })), 'standby');
-  assert.notEqual(await status(undefined, true), 'standby');
+  assert.equal(await status(async () => ({ error: 'storm_information_unavailable' })), 'unknown');
+  assert.match(await status(async () => ({ storms: [{ distance_miles: 110 }] })), /open|full|closed/);
+  assert.match(await status(undefined, true), /open|full|closed/);
 });
 
 test('shelter texts give status and coordinator, marked as a demo', () => {

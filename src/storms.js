@@ -1,6 +1,8 @@
 // Active storms from the US National Hurricane Center (NHC), measured from the caller's parish.
 
 export const LIVE_FEED = 'https://www.nhc.noaa.gov/CurrentStorms.json';
+// Hurricane Melissa the night before it reached Jamaica, from the NHC archive.
+export const MELISSA_FEED = 'https://www.nhc.noaa.gov/archive/activeJson/2025/CurrentStorms_2025-10-27-2356.json';
 const CACHE_MS = 5 * 60 * 1000; // the feed itself is cached for five minutes
 const TIMEOUT_MS = 4000; // a caller is waiting on the line
 
@@ -49,8 +51,7 @@ export function describeStorms(feed, parish) {
     .sort((a, b) => a.distance_miles - b.distance_miles);
 }
 
-/** Any feed other than the live one is treated as a drill, so an old storm is never reported as real. */
-export function createStormWatch({ url = LIVE_FEED, fetch = globalThis.fetch, now = Date.now } = {}) {
+function createReader(url, fetch, now) {
   let cached;
   return async (parish) => {
     try {
@@ -61,10 +62,24 @@ export function createStormWatch({ url = LIVE_FEED, fetch = globalThis.fetch, no
         if (!Array.isArray(feed.activeStorms)) throw new Error('unexpected format');
         cached = { at: now(), feed };
       }
-      return { is_drill: url !== LIVE_FEED, source: 'US National Hurricane Center', storms: describeStorms(cached.feed, parish) };
+      return { storms: describeStorms(cached.feed, parish) };
     } catch (err) {
       console.error('Storm feed failed:', err.message);
       return { error: 'storm_information_unavailable' };
     }
+  };
+}
+
+/**
+ * Any feed other than the live one is a drill, so an old storm is never reported as real.
+ * A drill also carries the real storms, so a caller in a real one is not misled.
+ */
+export function createStormWatch({ url = LIVE_FEED, fetch = globalThis.fetch, now = Date.now } = {}) {
+  const live = createReader(LIVE_FEED, fetch, now);
+  if (url === LIVE_FEED) return async (parish) => ({ is_drill: false, ...(await live(parish)) });
+  const drill = createReader(url, fetch, now);
+  return async (parish) => {
+    const [pretend, real] = await Promise.all([drill(parish), live(parish)]);
+    return { is_drill: true, ...pretend, real_storms_now: real.error ?? real.storms };
   };
 }
