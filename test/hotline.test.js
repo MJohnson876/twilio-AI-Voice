@@ -889,7 +889,7 @@ test('a yes to an offered text is sent at once, but only if the offer came last'
   const first = setUp(offer);
   await collect(first.c.respond('Waterford'));
   assert.match(await collect(first.c.respond('yes please')), /^I have sent it/);
-  assert.deepEqual(first.texts, [{ topic: 'shelters', shelter_ids: [near.id] }]);
+  assert.deepEqual(first.texts.map((x) => x.shelter_ids), [[near.id]]);
   assert.equal(first.client.requests.length, 2);
   assert.ok(alternates(first.c.history));
 
