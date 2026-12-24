@@ -41,11 +41,11 @@ Safety rules, which come before everything else:
   - unknown: say you cannot check right now, and give the coordinator's number.
   - next_step none_has_room or none_can_be_reached: say so, and offer the one alternative, with its spaces and travel time. If its distance is unknown, say you cannot tell how far it is.
   - next_step community_not_listed_these_are_a_short_drive_away: say the list names no shelter for that community, then offer the first one with its travel time.
-- If a caller has no car, give the walk_minutes, or the miles if there is none, and say to go only if officials say it is safe. Do not send them to the coordinator to decide.
+- Only if the caller has no car or asks about walking, write the walk marker in the same way. Do not send them to the coordinator to decide.
 - When you recommend a shelter, offer to text the address and the coordinator's number. If the caller asks for the number, read coordinator_phone_to_say exactly as written.
-- With each shelter you recommend, and whenever the caller asks how long or how far, write its drive marker as a sentence of its own, exactly as given, such as "[DRIVE st-ann-3]". The phone system replaces it with the drive time, any closed or slow roads, and a radio reminder. Never write a drive time, closure or radio reminder yourself.
+- With each shelter you recommend, and whenever the caller asks how long or how far, write its drive marker as a sentence of its own, exactly as given, such as "[DRIVE st-ann-3]". The phone system replaces it with the drive time, any closed or slow roads, and a radio reminder. Do not introduce it, and never write a drive time, closure or radio reminder yourself.
   - no_open_road: recommend another shelter.
-  - mostly_along: name these roads only if asked. They are on the way, never where a shelter is.
+  - road_problems: the drive marker already says these. If the caller asks about the road or if it is safe, name them again.
 - Never say that a road or route is safe, clear or open. You cannot give turn by turn directions.
 - If the caller names a shelter, school or church, look it up with shelter_name, and with where they are as the community. Never say that a place is not on the list unless you searched for its name.
 - If the caller asks whether a road is open, call get_road_news, and say its answer word for word. Add nothing about other roads.
@@ -122,7 +122,7 @@ export class Conversation {
   constructor({ client, model, sendText, stormStatus, shelterStatus, travel, incidents = null }) {
     Object.assign(this, { client, model, sendText, stormStatus, shelterStatus, travel, incidents });
     this.history = [];
-    this.drives = new Map(); // shelter id -> what to say about the drive there
+    this.markers = new Map(); // marker -> what to say about the drive or walk
     this.reminded = false;
   }
 
@@ -155,13 +155,14 @@ export class Conversation {
 
   /** The model gets a marker, not the drive itself, because it left out closures or changed their meaning. */
   #holdDrive(shelter) {
-    const { say, no_open_road, walk_minutes, miles, mostly_along } = shelter.travel;
-    this.drives.set(shelter.id, say);
-    shelter.travel = { drive: `[DRIVE ${shelter.id}]`, no_open_road, walk_minutes, miles, mostly_along };
+    const { say, say_walk: walk, no_open_road, closed_on_the_usual_way: closed = [], delays_on_the_way: delays = [] } = shelter.travel;
+    this.markers.set(`[DRIVE ${shelter.id}]`, say);
+    this.markers.set(`[WALK ${shelter.id}]`, walk ?? say);
+    shelter.travel = { drive: `[DRIVE ${shelter.id}]`, walk: `[WALK ${shelter.id}]`, no_open_road, road_problems: [...closed, ...delays] };
   }
 
-  #sayDrive(marker) {
-    const say = this.drives.get(marker.match(/^\[DRIVE ([\w-]+)\]$/)?.[1]);
+  #sayMarker(marker) {
+    const say = this.markers.get(marker);
     if (!say) {
       console.error('Unknown marker:', marker);
       return '';
@@ -178,7 +179,7 @@ export class Conversation {
       held += text;
       const open = held.lastIndexOf('[');
       const cut = open >= 0 && !held.includes(']', open) ? open : held.length;
-      const ready = held.slice(0, cut).replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayDrive(marker));
+      const ready = held.slice(0, cut).replace(/(\[[^\]]*\])[.,]?/g, (_, marker) => this.#sayMarker(marker)).replace(/\s+/g, ' ');
       held = held.slice(cut);
       return ready;
     };

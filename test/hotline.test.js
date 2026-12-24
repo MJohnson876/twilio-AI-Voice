@@ -458,6 +458,7 @@ test('the drive is spoken from our records, with one radio reminder per call', a
     find,
     { text: 'Portsmouth Primary School is open. [DRIVE st-catherine-81]. Shall I text you?' },
     { text: '[DRIVE st-catherine-81] [DRIVE made-up] Anything else?' },
+    { text: '[WALK st-catherine-81]' },
   ]);
   c.travel = demoTravel;
   c.incidents = simulatedIncidents;
@@ -465,6 +466,8 @@ test('the drive is spoken from our records, with one radio reminder per call', a
   const first = await collect(c.respond('Waterford'));
   assert.equal(first, `Portsmouth Primary School is open. ${drive81} Check the radio before you leave, and avoid flood water. Shall I text you?`);
   assert.ok((await collect(c.respond('how long?'))).startsWith(`${drive81} `));
+  assert.equal(await collect(c.respond('can I walk?')), 'It is about 40 minutes on foot. Go only if officials say it is safe.');
   const seen = JSON.stringify(client.requests[1].messages);
-  assert.ok(seen.includes('[DRIVE st-catherine-81]') && !seen.includes('drive_minutes') && !seen.includes('Southern Parade is closed'));
+  assert.ok(seen.includes('[DRIVE st-catherine-81]') && !seen.includes('minutes'));
+  assert.match(seen, /road_problems.*Southern Parade/);
 });

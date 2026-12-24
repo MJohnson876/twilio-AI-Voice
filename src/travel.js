@@ -131,6 +131,10 @@ function closedSentence(closures) {
 
 const UNKNOWN = { known: false, say: 'I cannot estimate the drive to that one.' };
 
+const walkSentence = (miles) => (miles <= WALK_MILES
+  ? `It is about ${roundUp((miles / WALK_MPH) * 60)} minutes on foot. Go only if officials say it is safe.`
+  : `It is about ${miles} miles, which is a long way to walk.`);
+
 const driveSentences = (from, minutes, closures, delays) => [
   `It is about ${minutes} minutes' drive from ${from}.`,
   closures.length && `${closedSentence(closures)}, so that time is for another way round.`,
@@ -178,7 +182,7 @@ export function createTravel({ incidents = null } = {}) {
       const [lat, lon, how] = map.shelters[shelter.id] ?? [];
       const end = how && nearestJunction([lat, lon]);
       if (!end || usual.seconds(end.junction) === Infinity) return UNKNOWN;
-      if (how === 'community' && metres(place.at, [lat, lon]) < SAME_PLACE_M) return { known: true, from: place.name, in_the_same_community: true, say: `It is in the same community, ${place.name}.` };
+      if (how === 'community' && metres(place.at, [lat, lon]) < SAME_PLACE_M) return { known: true, from: place.name, in_the_same_community: true, say: `It is in the same community, ${place.name}, so I have no drive time for it.` };
       const base = {
         known: true,
         from: place.name,
@@ -199,7 +203,7 @@ export function createTravel({ incidents = null } = {}) {
         say: driveSentences(place.name, drive, closures, on(way)),
         drive_minutes: drive,
         miles,
-        ...(miles <= WALK_MILES && { walk_minutes: roundUp((miles / WALK_MPH) * 60) }),
+        say_walk: walkSentence(miles),
         mostly_along: mainRoads(way),
         ...(closures.length && { closed_on_the_usual_way: closures.map(summary), usual_drive_minutes: roundUp(minutes(usual)) }),
         ...(on(way).length && { delays_on_the_way: on(way).map(summary) }),
