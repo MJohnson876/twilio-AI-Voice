@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Hurricane Melissa damage map</title>
-<meta name="claude:search" content="Interactive before-and-after satellite map of western Jamaica after Hurricane Melissa, October 2025. Drag the divider to compare, pick a community from the ranked list, and open an aerial close-up with badly damaged buildings marked. Also called a disaster damage map or swipe map.">
+<meta name="claude:search" content="Interactive before-and-after satellite map of western Jamaica after Hurricane Melissa, October 2025. Two matching pictures show the same place before and after. Pick a community from the ranked list, slide between the pictures, and open an aerial close-up with badly damaged buildings marked. Also called a disaster damage map or swipe map.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <link rel="stylesheet" href="map.css">
@@ -11,7 +11,7 @@
 <body>
 <main>
   <section id="side">
-    <div id="overview">
+    <div id="overview" hidden>
       <header>
         <h1>Where Hurricane Melissa hit hardest</h1>
         <p>Buildings in western Jamaica that look badly damaged from the air, by community, days after the storm of October 28, 2025.</p>
@@ -39,23 +39,34 @@
       </footer>
     </div>
     <article id="detail" hidden>
-      <button id="back" type="button">All communities</button>
+      <button id="back" type="button">See all communities</button>
       <h2 id="name" tabindex="-1"></h2>
       <p id="where"></p>
       <p id="count"><strong></strong> <span></span></p>
-      <p id="notes"></p>
+      <p id="look"></p>
+      <h3>The damage up close</h3>
       <button id="open" type="button"><img id="thumb" alt=""><span>Enlarge the aerial picture</span></button>
       <p id="no-picture">There is no aerial close-up of this community here.</p>
+      <p id="notes"></p>
       <h3>Worst-hit spot</h3>
       <p id="spot"></p>
       <p id="go"><a id="directions" target="_blank" rel="noopener">Directions in Google Maps</a> Check that the road is open first.</p>
     </article>
   </section>
-  <section id="picture" aria-label="Before and after map">
-    <div id="map"></div>
-    <div id="divider" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span></span></div>
-    <p id="before">Before <small>Jul to Oct 2025</small></p>
-    <p id="after">After <small>Nov 2025</small></p>
+  <section id="picture" aria-label="The same place before and after the hurricane">
+    <div id="bar">
+      <fieldset>
+        <legend>View</legend>
+        <label><input type="radio" name="view" id="view-side" value="side" checked> Side by side</label>
+        <label><input type="radio" name="view" id="view-slide" value="slide"> Slide across</label>
+      </fieldset>
+      <label><input type="checkbox" id="show-damage"> Mark damage in red</label>
+    </div>
+    <div id="views">
+      <figure id="before"><div id="map-before"></div><figcaption>Before <small>July to October 2025</small></figcaption></figure>
+      <figure id="after"><div id="map-after"></div><figcaption>After <small>November 2025</small></figcaption></figure>
+      <div id="divider" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span></span></div>
+    </div>
   </section>
 </main>
 <dialog id="closeup" aria-labelledby="closeup-name">

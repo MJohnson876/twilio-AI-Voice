@@ -36,37 +36,43 @@ footer h2{color:var(--ink)}
 #open img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px;margin-bottom:6px}
 #open span{text-decoration:underline;text-underline-offset:3px}
 #directions{display:flex;align-items:center;justify-content:center;min-height:48px;margin-bottom:8px;background:var(--mark);color:#fff;font-weight:700;text-decoration:none;border-radius:4px}
-#picture{position:relative;overflow:hidden;background:#0c2238}
-#map{position:absolute;inset:0;background:#0c2238;font:inherit}
-#picture>p{position:absolute;z-index:1000;top:12px;margin:0;padding:6px 12px;background:#fff;color:#111;font-weight:700;border-radius:4px;pointer-events:none}
-#picture small{font-weight:400;font-size:14px}
-#before{left:58px}
-#after{right:12px}
-#divider{position:absolute;z-index:999;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none}
+#picture{display:flex;flex-direction:column}
+#bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 24px;padding:4px 16px}
+#bar label{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+#views{position:relative;flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow:hidden}
+#views figure{isolation:isolate;position:relative;margin:0;max-width:none;aspect-ratio:auto;background:#0c2238}
+#map-before,#map-after{position:absolute;inset:0;background:#0c2238;font:inherit}
+figcaption{position:absolute;z-index:1000;top:12px;left:12px;padding:6px 12px;background:#fff;color:#111;font-size:20px;line-height:1.2;font-weight:700;border-radius:4px;pointer-events:none}
+figcaption small{display:block;font-weight:400;font-size:14px}
+#divider{display:none;position:absolute;z-index:999;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none}
+.slide #views{display:block}
+.slide #views figure{position:absolute;inset:0}
+.slide #after{clip-path:inset(0 0 0 var(--cut,50%))}
+.slide #after figcaption{left:auto;right:12px}
+.slide #divider{display:block}
 #divider::before{content:"";position:absolute;inset:0 auto 0 20px;width:4px;background:#fff;box-shadow:0 0 4px #0008}
 #divider span{position:absolute;top:50%;left:0;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0008}
 #divider span::before,#divider span::after{content:"";position:absolute;top:15px;border:7px solid transparent}
 #divider span::before{left:4px;border-right-color:#111}
 #divider span::after{right:4px;border-left-color:#111}
 .town{color:#fff;font-size:14px;font-weight:700;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #000;white-space:nowrap;pointer-events:none}
-.close-in .town{display:none}
 .leaflet-tooltip{font:14px/1.35 Archivo,"Helvetica Neue",Arial,sans-serif;color:#111}
 dialog{width:min(1240px,96vw);max-width:none;max-height:96vh;padding:16px;border:0;border-radius:6px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#000b}
 dialog>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;margin-bottom:8px}
 dialog h2{margin:0;flex:1 1 200px}
-figure{position:relative;margin:0 auto 8px;aspect-ratio:4/3;max-width:calc((96vh - 170px)*4/3)}
-figure img,figure svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+dialog figure{position:relative;margin:0 auto 8px;aspect-ratio:4/3;max-width:calc((96vh - 170px)*4/3)}
+dialog figure img,dialog figure svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 #rings circle{fill:none;stroke:#fff;stroke-width:5}
 #rings circle+circle{stroke:var(--mark);stroke-width:3}
 #caption{font-size:14px;margin:0}
 @media(max-width:760px){
   html,body{height:auto}
-  #picture{height:62vh;height:62svh}
+  #views{flex:none;height:78vh;height:78svh;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+  #bar{padding:4px 12px;gap:0 16px}
   main{display:flex;flex-direction:column-reverse;height:auto}
   #side{overflow:visible;border-top:0;padding:20px 16px}
-  #picture>p{padding:4px 10px}
-  #picture small{display:block;line-height:1.2}
+  figcaption{top:8px;left:8px;padding:4px 10px;font-size:17px}
   h1{font-size:32px}
   dialog>div{gap:0 16px}
 }

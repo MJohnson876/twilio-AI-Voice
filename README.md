@@ -86,7 +86,7 @@ A caller can say what their household needs, such as water, medicine, power for 
 
 ## The damage map
 
-`/damage/` shows western Jamaica before and after Hurricane Melissa, to help coordinators and first responders see where to go first. Drag the divider to compare the pictures, pick a community from the ranked list, and open an aerial close-up of its worst-hit spot with the badly damaged buildings marked. To see it on your own computer, run `npm install` and `npm run map`; it shows the board too, and needs no accounts or keys.
+`/damage/` shows western Jamaica before and after Hurricane Melissa, to help coordinators and first responders see where to go first. It opens on Black River, one of the worst-hit towns, with the before and after pictures side by side; moving one moves the other. Pick another community from the ranked list, switch to one picture with a slider, mark the badly damaged buildings in red on the after picture, or open an aerial close-up of the worst-hit spot. To see it on your own computer, run `npm install` and `npm run map`; it shows the board too, and needs no accounts or keys.
 
 - **The pictures and damage figures are real**, from October and November 2025. They are not part of the simulated drill, and say nothing about a newer storm.
 - The ranking counts buildings that Microsoft's AI for Good Lab judged from the air. "Badly damaged" is our cut-off: at least half of the building's outline looks damaged. It is an estimate, not an inspection.

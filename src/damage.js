@@ -45,7 +45,7 @@ export function damageReport({ parish, community } = {}) {
   const names = worst.map((a, i) => `${a.name}${parish ? '' : ` in ${a.parish}`}, with ${count(a.severe)}, or ${Math.round((a.severe / a.checked) * 100)} percent${i ? '' : ' of those checked'}`);
   return {
     found: true,
-    page: '',
+    page: 'all',
     say: `${WHEN}, the most badly damaged buildings${parish ? ` in ${parish}` : ''} were in ${listed(names)}. The pictures cover only parts of ${parish || PARISHES_SEEN}. ${ESTIMATE}`,
   };
 }

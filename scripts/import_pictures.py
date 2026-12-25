@@ -109,11 +109,16 @@ def compose(passes):
         ground = clear & (classes != WATER)
         seen += clear
         land += ground
-        both = done & ground
-        if both.sum() > 10000:  # match its colours to the picture so far, so the joins do not show
-            for band in range(3):
+        sea = classes == WATER
+        for band in range(3):  # match its colours to the picture so far, so the joins do not show
+            both = done & ground
+            if both.sum() > 10000:
                 gain = out[band][both].mean() / max(1, rgb[band][both].mean())
-                rgb[band] = np.clip(rgb[band] * np.float32(np.clip(gain, 0.6, 1.6)), 0, 255)
+                rgb[band][~sea] = np.clip(rgb[band][~sea] * np.float32(np.clip(gain, 0.6, 1.6)), 0, 255)
+            both = done & clear & sea
+            if both.sum() > 10000:  # sun glint adds light to the sea, so take it off rather than scale it
+                shift = out[band][both].mean() - rgb[band][both].mean()
+                rgb[band][sea] = np.clip(rgb[band][sea] + np.float32(shift), 0, 255)
         new = clear & ~done
         out[:, new] = rgb[:, new]
         done |= new

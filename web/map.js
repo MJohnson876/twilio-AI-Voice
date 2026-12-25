@@ -13,45 +13,66 @@
   const WEST = [[17.85, -78.38], [18.53, -77.64]];
   const RED = '#e4002b';
 
-  const map = L.map('map', { minZoom: 8, maxZoom: 17, zoomSnap: 0.5, attributionControl: false, maxBounds: [[17.4, -79], [18.9, -77.1]] });
-  map.fitBounds(WEST);
+  // Two maps that always show the same place. Animated zooms would let them drift apart.
+  const options = { minZoom: 8, maxZoom: 16, zoomSnap: 0.5, zoomAnimation: false, attributionControl: false, maxBounds: [[17.4, -79], [18.9, -77.1]] };
+  const before = L.map('map-before', { ...options, zoomControl: false }).fitBounds(WEST);
+  const map = L.map('map-after', { ...options, zoomControl: false }).fitBounds(WEST);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  let following = false;
+  for (const [one, other] of [[before, map], [map, before]]) {
+    one.on('move', () => {
+      if (following) return;
+      following = true;
+      other.setView(one.getCenter(), one.getZoom(), { animate: false });
+      following = false;
+    });
+  }
 
   // Each picture file covers 4 by 4 standard map tiles, so it is drawn at 1024 pixels.
   const Pictures = L.TileLayer.extend({
     getTileUrl({ x, y }) { return `tiles/${this.options.which}/${this._getZoomForUrl()}/${x}-${y}.webp`; },
   });
   const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-  for (const which of ['before', 'after']) {
-    map.createPane(which).style.zIndex = which === 'after' ? 210 : 205;
-    new Pictures('', { which, pane: which, tileSize: 1024, minNativeZoom: 11, maxNativeZoom: 14, maxZoom: 17, bounds: [[17.77, -78.42], [18.58, -77.6]], errorTileUrl: NOTHING }).addTo(map);
+  const place = L.divIcon({ className: 'town', html: '', iconSize: null });
+  for (const [each, which] of [[before, 'before'], [map, 'after']]) {
+    new Pictures('', { which, tileSize: 1024, minNativeZoom: 11, maxNativeZoom: 14, bounds: [[17.77, -78.42], [18.58, -77.6]], errorTileUrl: NOTHING }).addTo(each);
+    for (const [name, lat, lon] of TOWNS) {
+      const label = L.marker([lat, lon], { interactive: false, keyboard: false, icon: L.divIcon({ ...place.options, html: name }) });
+      const fit = () => { if (each.getZoom() < 13) label.addTo(each); else label.remove(); };
+      each.on('zoomend', fit);
+      fit();
+    }
   }
 
-  // The divider: everything right of it shows the "after" picture.
+  // Slide view: both pictures fill the space, and everything right of the divider is "after".
   let split = 0.5;
-  function cut() {
-    const { x: wide, y: high } = map.getSize();
-    const [a, b] = [map.containerPointToLayerPoint([wide * split, 0]), map.containerPointToLayerPoint([wide, high])];
-    map.getPane('after').style.clip = `rect(${a.y}px,${b.x}px,${b.y}px,${a.x}px)`;
+  function move(to) {
+    split = Math.min(1, Math.max(0, to));
+    $('views').style.setProperty('--cut', `${split * 100}%`);
     $('divider').style.left = `${split * 100}%`;
     $('divider').setAttribute('aria-valuenow', Math.round(split * 100));
   }
-  const move = (to) => { split = Math.min(1, Math.max(0, to)); cut(); };
-  map.on('move zoomend resize viewreset', cut);
   $('divider').addEventListener('pointerdown', (e) => { $('divider').setPointerCapture(e.pointerId); e.preventDefault(); $('divider').focus({ preventScroll: true }); });
   $('divider').addEventListener('pointermove', (e) => {
     if (!$('divider').hasPointerCapture(e.pointerId)) return;
-    const box = $('picture').getBoundingClientRect();
+    const box = $('views').getBoundingClientRect();
     move((e.clientX - box.left) / box.width);
   });
   $('divider').addEventListener('keydown', (e) => {
     const step = { ArrowLeft: -0.05, ArrowRight: 0.05, Home: -1, End: 1 }[e.key];
     if (step) { e.preventDefault(); move(split + step); }
   });
-  cut();
-  new ResizeObserver(() => map.invalidateSize()).observe($('picture'));
 
-  for (const [name, lat, lon] of TOWNS) {
-    L.marker([lat, lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'town', html: name, iconSize: null }) }).addTo(map);
+  // Keep the chosen place in the middle when the pictures change size.
+  function resize() {
+    following = true;
+    for (const each of [before, map]) each.invalidateSize({ pan: false });
+    following = false;
+    look();
+  }
+  new ResizeObserver(resize).observe($('map-after'));
+  for (const id of ['view-side', 'view-slide']) {
+    $(id).addEventListener('change', () => { $('picture').classList.toggle('slide', $('view-slide').checked); });
   }
 
   let areas = [];
@@ -75,20 +96,29 @@
     return found;
   }
 
-  // Far out, a circle for each community. Close in, a dot for each building.
+  // Only ever on the "after" picture, and only when asked for. Far out, a circle for each community. Close in, a dot for each building.
   function drawMarks() {
-    const close = map.getZoom() >= 13.5;
-    for (const circle of circles.values()) circle.setStyle({ fillOpacity: close ? 0 : 0.55, opacity: close ? 0 : 1 });
+    const wanted = $('show-damage').checked;
+    const close = map.getZoom() >= 13;
+    for (const circle of circles.values()) {
+      if (wanted && !close) circle.addTo(map); else circle.remove();
+    }
     dots.clearLayers();
-    $('map').classList.toggle('close-in', map.getZoom() >= 13);
-    if (!close) return;
+    if (!wanted || !close) return;
     const b = map.getBounds().pad(0.2);
-    const radius = map.getZoom() >= 16 ? 5 : 3;
+    const radius = map.getZoom() >= 15.5 ? 5 : 3;
     for (const at of within([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()])) {
       L.circleMarker(at, { renderer: canvas, radius, weight: 1, color: '#fff', fillColor: RED, fillOpacity: 0.9, interactive: false }).addTo(dots);
     }
   }
   map.on('moveend', drawMarks);
+  $('show-damage').addEventListener('change', drawMarks);
+
+  /** Point both pictures at the chosen community, or at the whole area. */
+  function look() {
+    if (current) map.setView(current.at, 13.5, { animate: false });
+    else map.fitBounds(WEST, { animate: false });
+  }
 
   function list() {
     const byShare = $('by-share').checked;
@@ -114,19 +144,17 @@
   }
 
   function show(area, { focus = true } = {}) {
-    const had = current;
     current = area ?? null;
     $('overview').hidden = Boolean(area);
     $('detail').hidden = !area;
-    if (!area) {
-      if (had) map.fitBounds(WEST);
-      return;
-    }
+    look();
+    if (!area) return;
     $('name').textContent = area.name;
     $('where').textContent = `${area.parish}, Jamaica`;
     $('count').firstElementChild.textContent = count(area.severe);
     $('count').lastElementChild.textContent = `of ${count(area.checked)} buildings checked look badly damaged (${percent(area)}). ${count(area.damaged)} show some damage.`;
-    $('notes').textContent = `Judged from pictures taken ${area.seen.map(day).join(' and ')}.${area.hidden ? ` Cloud hid another ${count(area.hidden)} buildings, so there may be more.` : ''}`;
+    $('look').textContent = `The two pictures show the same ground around ${area.name}. Where green has turned brown, the storm stripped or flattened the trees and plants. Single homes are too small to see in them.`;
+    $('notes').textContent = `The count comes from pictures taken ${area.seen.map(day).join(' and ')}.${area.hidden ? ` Cloud hid another ${count(area.hidden)} buildings, so there may be more.` : ''}`;
     const [lat, lon] = area.at;
     $('spot').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     $('directions').href = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
@@ -137,11 +165,14 @@
       $('thumb').alt = `${area.name} from the air on ${day(area.closeup.date)}`;
     }
     $('side').scrollTop = 0;
-    map.setView(area.at, 14.5);
-    if (matchMedia('(max-width: 760px)').matches) $('side').scrollIntoView();
+    if (focus && matchMedia('(max-width: 760px)').matches) $('picture').scrollIntoView();
     if (focus) $('name').focus({ preventScroll: true });
   }
-  const route = (options) => show(areas.find((a) => `#${slug(a)}` === location.hash), options);
+  // Without a place in the address, open on Black River, where the change is plain to see. #all is the whole list.
+  const route = (options) => {
+    const wanted = location.hash.slice(1) || 'st-elizabeth-black-river';
+    show(areas.find((a) => slug(a) === wanted), options);
+  };
 
   function enlarge() {
     const { file, date, box: [west, south, east, north] } = current.closeup;
@@ -160,7 +191,7 @@
   $('close').addEventListener('click', () => $('closeup').close());
   $('closeup').addEventListener('click', (e) => { if (e.target === $('closeup')) $('closeup').close(); });
   $('marks').addEventListener('change', () => { $('rings').style.display = $('marks').checked ? '' : 'none'; });
-  $('back').addEventListener('click', () => { history.pushState(null, '', location.pathname + location.search); show(null); $('find').focus({ preventScroll: true }); });
+  $('back').addEventListener('click', () => { history.pushState(null, '', '#all'); show(null); $('find').focus({ preventScroll: true }); });
   $('find').addEventListener('input', list);
   for (const id of ['by-number', 'by-share']) $(id).addEventListener('change', list);
   addEventListener('hashchange', () => route());
@@ -189,10 +220,10 @@
       const text = document.createElement('span');
       text.textContent = `${a.name}: ${count(a.severe)} badly damaged (${percent(a)})`;
       circles.set(a, L.circleMarker(a.at, { radius: 3 + 21 * Math.sqrt(a.severe / most), weight: 1.5, color: '#fff', fillColor: RED, fillOpacity: 0.55 })
-        .bindTooltip(text).on('click', () => { location.hash = slug(a); }).addTo(map));
+        .bindTooltip(text).on('click', () => { location.hash = slug(a); })); // drawMarks puts it on the map
     }
     list();
-    if (location.hash) route({ focus: false });
+    route({ focus: false });
     drawMarks();
   }).catch((err) => {
     console.error(err);
